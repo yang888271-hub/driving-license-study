@@ -94,13 +94,13 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
       flags.ended = true
       state.hint = '주행 종료 · 설정에서 나가세요'
     }
-    if (road?.env.collision) flags.crash = true
+    if (road?.env.collision || state.events.slice(count).some((e) => e.itemId === 'skill_dq_accident')) flags.crash = true
     flags.t = state.t
     flags.alarm = state.order === '돌발!'
     if (track.bumps?.some((u) => old < u && state.s >= u)) flags.bumped++
     flags.lead = Math.min(
       ...flags.actors
-        .filter((o) => o.kind !== 'person' && o.v >= 0 && Math.abs(o.d - state.d) < 1.7 && o.s > state.s)
+        .filter((o) => o.kind !== 'person' && !o.cross && o.v >= 0 && Math.abs(o.d - state.d) < 1.7 && o.s > state.s)
         .map((o) => o.s - state.s - a.base - 3.3),
     )
     const { weather = 'clear' } = cfg,

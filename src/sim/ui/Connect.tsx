@@ -54,7 +54,7 @@ export function Connect({ manual }: { manual: boolean }) {
                 '제동을 끝까지 밟으세요',
                 '클러치를 끝까지 밟으세요',
               ][bindings.length]
-            : '핸들을 가운데 두고 페달을 모두 놓으세요. 연결 후 해당 축은 장치로 조작합니다.'}
+            : '핸들과 페달을 한 번씩 끝까지 움직였다가, 핸들은 가운데 두고 페달은 모두 놓고 누르세요.'}
       </p>
       {error && <p className="text-red">{error}</p>}
       {!pad && (

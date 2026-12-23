@@ -11,6 +11,7 @@ import { say } from '../audio/sound'
 import { roadKinds } from '../judge/road'
 import {
   roadTrack,
+  MAP,
   type City,
   type Route,
   skillTrack,
@@ -27,7 +28,7 @@ import { conditions, EXTRAS, WEATHER } from './Exam'
 function start(cfg: Config) {
   sessionStorage.setItem(
     'sim.start',
-    JSON.stringify({ ...cfg, seed: crypto.getRandomValues(new Uint32Array(1))[0] }),
+    JSON.stringify({ ...cfg, map: MAP, seed: crypto.getRandomValues(new Uint32Array(1))[0] }),
   )
   go('/sim/run')
 }
@@ -291,7 +292,9 @@ function Result({ id, tracks }: { id: number; tracks: Track[] }) {
   const { cfg, events } = summary
   const track = tracks[test === 'road' ? cfg.route + 1 : 0]
   const passed = score >= criteria[test].meta.passScore && !disqualified
-  if (seek !== null && run)
+  // 노선이 바뀌기 전의 주행은 지금 지도와 맞지 않는다.
+  const old = test === 'road' && cfg.map !== MAP
+  if (seek !== null && run && !old)
     return (
       <DevDrive
         session={{ cfg, track }}
@@ -329,8 +332,10 @@ function Result({ id, tracks }: { id: number; tracks: Track[] }) {
             ? '실제 시험 노선이 아니에요'
             : '앱 기준 · 경사로 3초 정지, 가속 중 상향 변속, 직각주차 바퀴 기준'}
         </p>
-        <MapView track={track} frames={run?.frames ?? []} events={events} />
-        {run ? (
+        {!old && <MapView track={track} frames={run?.frames ?? []} events={events} />}
+        {old ? (
+          <p>노선이 바뀌기 전의 주행이라 지도와 다시 보기를 보여 줄 수 없어요. 점수와 감점 기록은 그대로예요.</p>
+        ) : run ? (
           <button className="btn" onClick={() => setSeek(0)}>
             다시 보기
           </button>
@@ -357,9 +362,9 @@ function Result({ id, tracks }: { id: number; tracks: Track[] }) {
         if (!it) return <p key={i}>이전 버전 채점 항목 · {e.itemId}</p>
         return (
           <section className="card grid gap-2" key={i}>
-            <button className="text-left" disabled={!run} onClick={() => setSeek(Math.max(0, e.t - 2))}>
+            <button className="text-left" disabled={!run || old} onClick={() => setSeek(Math.max(0, e.t - 2))}>
               <b>
-                {e.t.toFixed(1)}초 · {track.sections[e.section]?.label} · {e.s.toFixed(1)} m {run ? '▷' : ''}
+                {e.t.toFixed(1)}초 · {track.sections[e.section]?.label} · {e.s.toFixed(1)} m {run && !old ? '▷' : ''}
               </b>
               <p className="text-red">
                 {roadKinds[it.id] === '추정' ? '[추정] ' : ''}

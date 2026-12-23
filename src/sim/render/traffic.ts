@@ -106,7 +106,8 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather, mobi
           if (a.dash) place(heads, nHead++, 0, 0.13 + Math.abs(Math.sin(t * 6)) * 0.12, -1.7, 0.25, 0.25, 0.25, 0xf2c230)
           continue
         }
-        if (a.v < 0 || (!a.v && a.d < 0)) p.yaw += Math.PI
+        if (a.cross) p.yaw += (a.cross * Math.PI) / 2
+        else if (a.v < 0 || (!a.v && a.d < 0)) p.yaw += Math.PI
         const look = a.kind === 'bus' ? 'bus' : a.kind === 'ambulance' ? 'ambulance' : (a.look ?? 'sedan')
         car(look, p, look === 'bus' ? 0xf2b31c : look === 'ambulance' ? 0xffffff : PAINT[(a.tone ?? i) % 8])
         const { length } = kit.get(look),

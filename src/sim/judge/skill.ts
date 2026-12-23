@@ -18,7 +18,7 @@ const tasks = {
 export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
   const log = recorder(items),
     random = rng(cfg.seed)
-  const { data, cross, stop, sections } = track,
+  const { data, cross, stop, sections, posts } = track,
     bay = data.parking,
     [begin, end] = data.accel
   const manual = cfg.license === '1m',
@@ -146,6 +146,17 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
             hit('dq_accident', '연석 접촉', '연석 안쪽')
         }
       }
+    // 차체(앞뒤 끝, 옆면)와 표지 기둥, 신호등 기둥, 고깔
+    for (const post of posts) {
+      const p = track.at(post.s, post.d),
+        dx = p.x - a.x,
+        dy = p.y - a.y
+      if (dx * dx + dy * dy > 36) continue
+      const x = dx * Math.cos(a.yaw) + dy * Math.sin(a.yaw),
+        y = dy * Math.cos(a.yaw) - dx * Math.sin(a.yaw)
+      if (x > -0.91 - post.r && x < a.base + (cfg.license === '2a' ? 0.9 : 1.2) + post.r && Math.abs(y) < 0.87 + post.r)
+        hit('dq_accident', post.name + ' 충돌', '구조물과 간격 유지')
+    }
     if (inPark) {
       for (const f of [-0.91, a.base + 1.2])
         for (const side of [-1, 1]) {

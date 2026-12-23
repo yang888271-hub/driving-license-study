@@ -25,7 +25,7 @@ export function mirrors(
   const views = ([-1, 0, 1] as const).map((side) => {
     const name = side === 0 ? 'room' : side === 1 ? 'right' : 'left'
     const el = host.querySelector<HTMLElement>('[data-input="' + name + '"]')!
-    const camera = new T.PerspectiveCamera(side ? 48 : 34, 2, 0.05, mobile ? 415 : 650)
+    const camera = new T.PerspectiveCamera(side ? 48 : 34, 2, 0.05, mobile ? 290 : 600)
     const size = mobile ? 256 : 512
     const target = new T.WebGLRenderTarget(size, size / 2, { type: T.HalfFloatType })
     // 후방 카메라의 수평축을 한 번만 반전한다.

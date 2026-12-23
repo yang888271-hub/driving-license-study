@@ -305,3 +305,19 @@ it('실전 지시는 돌발만 알리고 대처 방법은 말하지 않는다', 
   expect(slope.state.hint).toContain('3초')
   expect(slope.state.order).toBe('경사로 구간입니다')
 })
+it('바퀴는 연석 안에 있어도 차 앞 모서리가 표지 기둥에 닿으면 사고로 본다', () => {
+  const pole = track.posts[0]
+  const crash = (yaw: number) => {
+    const { state, judge } = skillJudge(track, { ...config, section: 0 }, items)
+    const a = Object.assign(vehicle('1m'), { rpm: 800 }),
+      c = { ...controls(), seatbelt: true, ignition: 'on' as const, blinker: 'left' as const }
+    for (let s = 0; s < pole.s; s += 0.1) {
+      Object.assign(a, track.at(s, -0.82))
+      a.yaw += yaw
+      for (let i = 0; i < 40; i++) judge(a, c)
+    }
+    return state.events.filter((e) => e.itemId === 'skill_dq_accident').map((e) => e.value)
+  }
+  expect(crash(0)).toEqual([])
+  expect(crash(0.9)).toEqual([pole.name + ' 충돌'])
+})

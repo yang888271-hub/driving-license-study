@@ -20,14 +20,14 @@ export const roadKinds = Object.fromEntries(
   ].map((id) => ['road_' + id, excluded.includes(id) ? '제외' : estimates.includes(id) ? '추정' : '자동']),
 )
 type Head = { left: number; right: number }
-export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
+export function roadJudge(track: Track, cfg: Config, items: TestItem[], world = traffic) {
   const map = track.city!,
     log = recorder(items),
     phase = rng(cfg.seed)() * 32 + track.route!.signalOffset
   const part = track.sections[cfg.section],
     start = part?.start ?? 0,
     manual = cfg.license === '1m'
-  const sim = traffic(track, cfg, phase)
+  const sim = world(track, cfg, phase)
   const state = {
     s: start,
     d: 0,
@@ -56,7 +56,9 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
     lastDirection = 0,
     swings = 0,
     oscillations = 0,
-    lastSwing = 0
+    lastSwing = 0,
+    clutched = -Infinity,
+    siren = 0
   let lane = 0,
     priorChange = -100,
     changing = 0,
@@ -65,7 +67,6 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
     signalSince = -1
   let stoppedAtCross = false,
     stoppedForBus = false,
-    changed = false,
     priorHazard = false,
     priorStall = false,
     finish = 0,
@@ -82,17 +83,16 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
       s: q.start,
       label: q.angle === -180 ? '유턴' : q.k < 0 ? '좌회전' : '우회전',
     })),
-    { s: map.crossing, label: '횡단보도 일시정지', coach: true },
+    { s: map.crossing, label: '신호 없는 교차로 · 일시정지', coach: true },
     { s: map.zone[0], label: '어린이보호구역', coach: true },
-    { s: map.change[0], label: '오른쪽 차로 변경' },
-    { s: map.change[1], label: '왼쪽 차로 복귀' },
+    ...map.lanes.map(([s, , to]) => ({ s, label: to ? '오른쪽 차로 변경' : '왼쪽 차로 변경' })),
     { s: track.length, label: '종료' },
   ].sort((a, b) => a.s - b.s)
   function judge(a: Vehicle, c: ControlState, head: Head = { left: -Infinity, right: -Infinity }) {
     const prev = state.s,
       { s, d, error } = track.locate(a, prev),
       t = ++ticks / 60
-    const env = sim.update(s, d, t, a.v)
+    const env = sim.update(s, d, t, a.v, c.blinker)
     const v = Math.round(Math.abs(a.v) * 3600000) / 1000000,
       acc = (a.v - priorV) * 60,
       front = s + a.base + (cfg.license === '2a' ? 0.9 : 1.2)
@@ -112,7 +112,7 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
       limit = zone ? map.schoolLimit : map.limit
     const speed = v.toFixed(1) + ' km/h'
     const turn = track.turns.find((q) => front >= q.start - 4 && s <= q.end)
-    const crossing = front >= map.crossing - 24 && s < map.crossing + 5
+    const crossing = front >= map.crossing - 24 && s < map.crossing + 14
     const junction = map.signals.findIndex((u) => front >= u - 32 && s <= u + 12)
     const light = map.signals[junction],
       red = junction >= 0 && signal(t, phase + junction * 7)
@@ -166,10 +166,14 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
         jerk ? '급조향' : a.rpm >= 4500 ? '과회전' : acc.toFixed(1) + ' m/s²',
         '3 m/s² 이하 · 부드러운 조작',
       )
+    if (c.clutch > 0.3) clutched = t
     if (Math.abs(acc) > 0.5 && Math.sign(acc) !== lastDirection) {
-      if (t - lastSwing > 5) oscillations = 0
-      lastSwing = t
-      oscillations++
+      // 수동 변속으로 잠깐 느려졌다 빨라지는 것은 가감속 반복으로 세지 않는다.
+      if (t - clutched > 1.5) {
+        if (t - lastSwing > 5) oscillations = 0
+        lastSwing = t
+        oscillations++
+      }
       lastDirection = Math.sign(acc)
       if (t - launch < 2) swings++
     }
@@ -179,7 +183,9 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
     if (c.ignition === 'start' && priorRPM > 0) hit(14, '시동 중 재조작', '시동 전만 조작')
     // 비·눈·안개에는 줄여 달리는 것이 맞으므로 느리다고 보는 기준도 낮춘다.
     const least = limit * 0.6 * PACE[cfg.weather ?? 'clear']
-    slow = !wait && going && v < least && s - start > 20 ? slow + 1 : 0
+    // 속도를 올리는 중이거나 곧 줄여야 하는 곳 앞이면 느리다고 보지 않는다.
+    const easing = acc > 0.3 || [map.crossing, map.zone[0], ...track.turns.map((q) => q.start)].some((u) => u > s && u - s < 80)
+    slow = !wait && going && v < least && s - start > 20 ? slow + (easing ? 0 : 1) : 0
     if (slow >= 600) hit(15, speed, '10초간 ' + least.toFixed(0) + ' km/h 미만')
     if (!wait && oscillations >= 8) hit(16, '가감속 반복', '속도 유지')
     rev = manual && a.rpm > 3800 && Number(c.gear) < 3 ? rev + 1 : 0
@@ -203,7 +209,13 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
     if (turn && turn.k > 0 && prev < turn.start && s >= turn.start && t - head.right > 3)
       hit(23, '오른쪽 미확인', '3초 안에 고개 돌리기')
     if (env.side < 1) hit(24, env.side.toFixed(2) + ' m', '1 m 이상')
-    if (s >= map.change[1] && prev < map.change[1] && !changed) hit(25, '진로변경 미이행', '오른쪽 차로 변경')
+    // 안내한 구간 안에 차로를 옮기지 않았거나, 회전에 맞지 않는 차로에서 돌 때
+    for (const [from, by, to] of map.lanes)
+      if (from >= start && prev < by && s >= by && lane !== to)
+        hit(25, '진로변경 미이행', to ? '오른쪽 차로' : '왼쪽 차로')
+    const side = turn && turn.k > 0 ? 1 : 0
+    if (turn && prev < turn.start && s >= turn.start && lane !== side)
+      hit(25, (lane ? '오른쪽' : '왼쪽') + ' 차로에서 ' + (side ? '우회전' : '좌회전'), side ? '오른쪽 차로' : '왼쪽 차로')
     if (lane === 1 && env.rear < 6 && env.closing < -2 && env.side < 2) hit(26, '우측 추월', '좌측 추월')
     if (Math.abs(d - 1.75) < 0.8 && env.blocked) hit(27, '정체 구간 끼어들기', '앞차 대기')
     if (d > 4.44 || d < -0.94 || error > 6) hit(28, d.toFixed(2) + ' m', '차로 안쪽')
@@ -218,13 +230,17 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
       else if (s - signalSince < 30) hit(31, (s - signalSince).toFixed(1) + ' m', '30 m 전 신호')
       if (s - priorChange < 15 && t - head[dir] > 3) hit(34, '연속 차로 변경', '안전 확인')
       if (!uturn && (crossing || junction >= 0 || !!turn)) hit(35, '교차로 진로변경', '변경 금지')
-      if (!uturn && env.closing > 0 && env.rear / env.closing < 3)
-        hit(36, (env.rear / env.closing).toFixed(1) + '초', '충돌 예상 3초 이상')
+      // 들어가는 차로의 뒤차만 본다. 지금 차로의 뒤차(긴급차 등)는 관계없다.
+      const reach = Math.min(
+        ...env.actors
+          .filter((o) => o.kind !== 'person' && !o.cross && o.v > a.v && o.s < s && Math.abs(o.d - nextLane * 3.5) < 1.7)
+          .map((o) => (s - o.s) / (o.v - a.v)),
+      )
+      if (!uturn && reach < 3) hit(36, reach.toFixed(1) + '초', '충돌 예상 3초 이상')
       lane = nextLane
       priorChange = s
       changing = uturn ? turn!.end : s + 4
       changeSignal = dir
-      if (nextLane) changed = true
     }
     if (changing > 0 && s < changing && c.blinker !== changeSignal) hit(32, '신호 중지', '변경 완료까지 유지')
     if (changing > 0 && s >= changing) {
@@ -235,13 +251,12 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
     if (changeEnd >= 0 && s >= changeEnd + 10) hit(33, '10 m 지속', '10 m 안에 해제')
     if ((turn || crossing) && v > 20) hit(37, speed, '앱 기준 20 km/h 이하')
     if (crossing && still >= 12 && front <= map.crossing && front >= map.crossing - 5) stoppedAtCross = true
-    if (
-      front > map.crossing &&
-      prev + a.base + (cfg.license === '2a' ? 0.9 : 1.2) <= map.crossing &&
-      !stoppedAtCross
-    )
-      hit(38, '미정지', '횡단보도 전 일시정지')
-    if (turn && Math.abs(d) > 1.1) hit(39, '회전 궤적 이탈', '유도선 따라 회전')
+    // 일시정지 표지가 있는 신호 없는 교차로: 정지선 앞에서 서고, 가로지르는 차를 먼저 보낸다.
+    if (front > map.crossing && prev + a.base + (cfg.license === '2a' ? 0.9 : 1.2) <= map.crossing) {
+      if (!stoppedAtCross) hit(38, '미정지', '신호 없는 교차로 정지선 앞 일시정지')
+      if (env.cross < 3) hit(42, '교차 차량 ' + env.cross.toFixed(1) + '초 앞 진입', '교차 차량 먼저')
+    }
+    if (turn && Math.abs(d - side * 3.5) > 1.1) hit(39, '회전 궤적 이탈', '유도선 따라 회전')
     if (turn && env.side < 1 && going) hit(40, '회전 차량 근접', '통행 방해 금지')
     if (junction >= 0 && front > light && env.blocked && still >= 12)
       hit(41, '교차로 안 정차', '진출 공간 확보')
@@ -272,8 +287,14 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
       env.actors.some((o) => o.kind === 'ambulance' && s - o.s >= 0 && s - o.s < 12) &&
       lane === 0 &&
       going
-    )
-      hit('dq_emergency', '긴급차 진로 방해', '오른쪽으로 양보')
+    ) {
+      // 오른쪽 신호를 켜고 비켜 주는 중이거나 옆 차 때문에 못 비키면 5초까지 기다려 준다.
+      const giving =
+        c.blinker === 'right' &&
+        (d > 0.4 || env.actors.some((o) => Math.abs(o.d - 3.5) < 1 && o.s - s > -12 && o.s - s < 14))
+      siren = giving ? siren + 1 : 300
+      if (siren >= 300) hit('dq_emergency', '긴급차 진로 방해', '오른쪽으로 양보')
+    }
     if (env.event === 1 && still >= 12 && s >= map.events[1] - 35) stoppedForBus = true
     if (env.event === 1 && front >= map.events[1] - 4 && !stoppedForBus)
       hit('dq_schoolbus', '통학버스 통과', '일시정지')
@@ -313,6 +334,8 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
               ? situations[env.event]
             : env.pedestrian
               ? '횡단 보행자 주의'
+              : crossing && front <= map.crossing && env.cross < 3.5
+                ? '교차 차량이 지나가요 · 기다리세요'
               : red
                 ? '적색 신호입니다'
                 : t < until

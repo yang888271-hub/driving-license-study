@@ -10,6 +10,8 @@ export type Config = {
   load?: boolean
   flat?: boolean
   dash?: boolean
+  // 저장한 주행이 어느 노선 지도에서 나온 것인지
+  map?: number
   help?: boolean
   test: TestKind
   mode: 'exam' | 'practice' | 'free'
@@ -20,6 +22,8 @@ export type Config = {
   voice: boolean
   inspection: number
 }
+/** 노선 모양을 바꾸면 올린다. 예전 지도의 주행은 다시 보기를 막는다. */
+export const MAP = 2
 export function rng(seed: number) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
 }
@@ -110,6 +114,15 @@ export function skillTrack(data: Layout) {
     bottom = top + h.crest + down.len
   const height = (x: number, _y: number) => (x < top ? up.value(x - h.start) : down.value(bottom - x))
   const cross = shape.turns[2].start - 4
+  // 차체가 부딪힐 수 있는 표지 기둥, 신호등 기둥, 주차 구역의 고깔
+  const bay = data.parking,
+    pole = (s: number, name = '표지판', d = 2.7, r = 0.04): Post => ({ s, d, r, name })
+  const posts: Post[] = [
+    ...[13, ...shape.turns.map((q) => q.start - 6), bay.center - 7].map((s) => pole(s)),
+    ...[...data.accel.map((s) => s - 10), shape.length].map((s) => pole(s)),
+    pole(cross + 6, '신호등 기둥', 2.3, 0.1),
+    ...[-1, 1].flatMap((side) => [0, 1, 2, 3].map((i) => pole(bay.center + side * 2.15, '고깔', 3.6 + i, 0.17))),
+  ]
   const sections = data.sections.map(([label, start, end]) => ({
     label: String(label),
     start: +start,
@@ -122,11 +135,22 @@ export function skillTrack(data: Layout) {
     cross,
     stop: [h.start + 1, top - up.x - 1],
     bottom,
+    posts,
     sections,
     limit: (shape.length * 3.6) / 15 + 460,
   }
 }
-export type Track = ReturnType<typeof skillTrack> & { city?: City; route?: Route; yard?: boolean; bumps?: number[]; vans?: number[]; ice?: number[][] }
+export type Post = { s: number; d: number; r: number; name: string }
+export type Track = ReturnType<typeof skillTrack> & {
+  city?: City
+  route?: Route
+  yard?: boolean
+  bumps?: number[]
+  vans?: number[]
+  ice?: number[][]
+  // 유턴 앞뒤처럼 진행 방향 쪽 절반만 있는 길
+  narrow?: (s: number) => boolean
+}
 /** 출발 연습장: 평지와 12% 오르막만 있는 곧은 길 */
 export function yardTrack(height: (x: number, y: number) => number) {
   return {
@@ -150,24 +174,26 @@ export function inBay(track: Track, s: number, d: number) {
   return Math.abs(s - bay.center) <= bay.width / 2 + flare && d <= edge + bay.length
 }
 
-export type City = typeof import('../../../public/data/sim/road_map.json')
 export type Route = (typeof import('../../../public/data/sim/road_routes.json'))[number]
-export function roadTrack(data: Layout, city: City, route: Route): Track {
-  const legs = city.legs.map((q) => [...q])
-  legs[4][0] += route.branchOffset
-  legs[5][1] = route.turn
-  legs[6][0] -= route.branchOffset
-  legs.at(-1)![0] += route.extension
-  const shape = path(legs, { x: route.origin[0], y: route.origin[1], yaw: (route.heading * Math.PI) / 180 })
+export type City = typeof import('../../../public/data/sim/road_map.json') & Route
+export function roadTrack(data: Layout, map: typeof import('../../../public/data/sim/road_map.json'), route: Route): Track {
+  const city: City = { ...map, ...route }
+  const shape = path(city.legs)
+  const turn = shape.parts.findIndex((q) => q.angle === -180),
+    back = shape.parts[turn + 1],
+    // 유턴 뒤 길과 나란한 만큼만 절반으로 그린다.
+    half = [
+      Math.max(shape.parts[turn - 1].start + 10, shape.parts[turn].start - (back.end - back.start) - 40),
+      back.end - (turn + 2 < shape.parts.length ? 10 : -50),
+    ]
   const bumps = [city.zone[0] + 55, city.zone[0] + 185]
   // 신호, 회전, 다른 상황과 떨어진 곧은 길에만 길가 주차 차량과 빙판을 둔다.
   const busy = [
     ...city.signals.map((s) => [s, 75]),
     [city.crossing, 75],
     ...city.events.map((s) => [s, 115]),
-    ...city.change.map((s) => [s, 45]),
-    [330, 40],
-    ...[1700, 2520, 3700, ...bumps].map((s) => [s, 25]),
+    ...city.lanes.map(([from, by]) => [(from + by) / 2, (by - from) / 2 + 45]),
+    ...[...city.shelters, ...bumps].map((s) => [s, 25]),
   ]
   const free = shape.parts
     .filter((q) => !q.k)
@@ -176,12 +202,12 @@ export function roadTrack(data: Layout, city: City, route: Route): Track {
         (s) => s > q.start + 45 && s < q.end - 75,
       ),
     )
-    .filter((s) => s > 400 && busy.every(([at, room]) => Math.abs(s - at) > room))
+    .filter((s) => s > 250 && busy.every(([at, room]) => Math.abs(s - at) > room))
   const vans: number[] = [],
     ice: number[][] = []
   for (const s of free) {
-    if (vans.length < 5 && s - (vans.at(-1) ?? -999) > 700) vans.push(s)
-    else if (ice.length < 5 && vans.every((v) => Math.abs(v - s) > 90) && s - (ice.at(-1)?.[0] ?? -999) > 700)
+    if (vans.length < 5 && s - (vans.at(-1) ?? -999) > 500) vans.push(s)
+    else if (ice.length < 5 && vans.every((v) => Math.abs(v - s) > 90) && s - (ice.at(-1)?.[0] ?? -999) > 500)
       ice.push([s, s + 38])
   }
   return {
@@ -194,6 +220,7 @@ export function roadTrack(data: Layout, city: City, route: Route): Track {
     // 어린이보호구역 과속방지턱
     bumps,
     height: () => 0,
+    narrow: (s) => s >= half[0] && s <= half[1],
     sections: city.practice.map(([label, start, end]) => ({
       label: String(label),
       start: +start,

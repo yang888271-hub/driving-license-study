@@ -34,12 +34,20 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     cube = new T.BoxGeometry(),
     tube = new T.CylinderGeometry(0.5, 0.5, 1, 10),
     random = randomSource(4127)
-  // 먼 곳은 통째로 건너뛰도록 200m씩 나눠 묶는다.
+  // 먼 곳은 통째로 건너뛰도록 200m씩 나눠 묶는다. 나란히 달리는 길이 묶음의 경계에 걸리지 않게
+  // 경계에서 35m 안에 드는 도로가 가장 적은 만큼 민다.
+  const size = mobile ? 340 : 200
+  const line = Array.from({ length: Math.ceil(length / 10) }, (_, i) => at(i * 10))
+  const slide = (axis: 'x' | 'y') => {
+    const near = (shift: number) =>
+      line.filter((p) => Math.abs(((((p[axis] + shift) % size) + size) % size) - size / 2) > size / 2 - 35).length
+    return Array.from({ length: size / 10 }, (_, i) => i * 10).reduce((a, b) => (near(b) < near(a) ? b : a))
+  }
+  const slip = [slide('x'), slide('y')]
+  const cell = (p: { x: number; y: number }) => Math.floor((p.x + slip[0]) / size) + ',' + Math.floor((p.y + slip[1]) / size)
   const chunks = new Map<string, ReturnType<typeof batcher>>()
   const chunk = (p: { x: number; y: number }) => {
-    const size = mobile ? 340 : 200
-    // 첫 도로(y=0)가 묶음의 경계에 걸리지 않게 반 칸 민다.
-    const key = Math.floor(p.x / size) + ',' + Math.floor(p.y / size + 0.5)
+    const key = cell(p)
     if (!chunks.has(key)) chunks.set(key, batcher(world))
     return chunks.get(key)!
   }
@@ -291,7 +299,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   land.receiveShadow = true
   world.add(land)
 
-  const block = buildings(world, weather, mobile)
+  const block = buildings(world, weather, mobile, cell)
   const fleet = trafficView(world, track, weather, mobile)
   const extras: Extra[] = [],
     crowd: Person[] = []
@@ -299,10 +307,15 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   const bay = data.parking
   const city = track.city
   if (city) {
-    const last0 = track.turns.at(-1)!.start - 1120,
-      last = (s: number) => s >= last0
+    const last = track.narrow!
     const crossing = (s: number, room: number) =>
       city.signals.some((u) => Math.abs(s - u - 8) < room) || Math.abs(s - city.crossing - 8) < room
+    // 다른 구간의 도로와 겹치는 자리에는 건물을 세우지 않는다.
+    const road = track.parts.flatMap((q) =>
+      Array.from({ length: Math.ceil((q.end - q.start) / 6) }, (_, i) => ({ q, ...at(q.start + i * 6, -1.75) })),
+    )
+    const vacant = (p: Point, own: unknown, deep: number, long: number) =>
+      road.every((r) => r.q === own || Math.hypot(r.x - p.x, r.y - p.y) > Math.hypot(deep, long) / 2 + 11)
     for (const q of track.parts) {
       const step = q.k ? 0.5 : 5
       for (let s = q.start; s < q.end; s += step) {
@@ -362,11 +375,15 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
               floors = 3 + Math.floor(random() ** 1.6 * 9),
               p = at(mid, edge + side * (10.4 + deep / 2)),
               style = (['brick', 'tile', 'glass', 'tile', 'brick'] as const)[Math.floor(random() * 5)]
-            block.block(p, deep, long, 4.1 + floors * 3.2, style, 0)
-            block.shops(p, -side * (deep / 2), long - 0.8, Math.floor(random() * 8))
+            if (vacant(p, q, deep, long)) {
+              block.block(p, deep, long, 4.1 + floors * 3.2, style, 0)
+              block.shops(p, -side * (deep / 2), long - 0.8, Math.floor(random() * 8))
+            }
           }
-          if (n % 21 === 9 && mid - q.start > 70 && q.end - mid > 70)
-            block.block(at(mid, edge + side * (62 + random() * 26)), 13, 46, 48 + Math.floor(random() * 5) * 6.4, 'apartment')
+          if (n % 21 === 9 && mid - q.start > 70 && q.end - mid > 70) {
+            const p = at(mid, edge + side * (62 + random() * 26))
+            if (vacant(p, q, 13, 46)) block.block(p, 13, 46, 48 + Math.floor(random() * 5) * 6.4, 'apartment')
+          }
         }
       }
     }
@@ -424,7 +441,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     for (const [i, s] of (track.vans ?? []).entries())
       extras.push({ look: 'truck', at: at(s, 6.55), color: [0x3f6c9c, 0xe9ebec, 0x46574b, 0xd8dadb, 0x8a2f2c][i % 5], ground: 0.1 })
     // 버스 정류장
-    for (const s of [330, 1700, 2520, 3700]) {
+    for (const s of city.shelters) {
       const p = at(s, 8.6)
       for (const f of [-2, 2]) pole(offset(p, f, 0.5), 0.05, 2.5, 0x5f676c)
       put(cube, skin.materials.plain, p, 2.52, [1.7, 0.08, 4.6], 0x3d6f8e, true)

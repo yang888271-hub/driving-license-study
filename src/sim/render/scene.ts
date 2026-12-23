@@ -41,7 +41,7 @@ export function scene(
   const world = new T.Scene()
   world.background = new T.Color(fogColor(weather))
   world.fog = new T.FogExp2(fogColor(weather), look.fog)
-  const camera = new T.PerspectiveCamera(55, 1, 0.06, 430)
+  const camera = new T.PerspectiveCamera(55, 1, 0.06, mobile ? 350 : 430)
   camera.layers.enable(1)
   const sun = new T.DirectionalLight(look.tint, look.sun),
     toSun = new T.Vector3(-46, 62, 30)

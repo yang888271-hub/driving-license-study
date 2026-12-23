@@ -20,8 +20,18 @@ export function sound() {
     if (!ctx) {
       ctx = new AudioContext()
       out = ctx.createGain()
-      out.gain.value = 0.9
-      out.connect(ctx.destination)
+      out.gain.value = 2
+      // 여러 소리가 겹쳐도 찢어지지 않게 큰 소리만 눌러 준다.
+      const limit = ctx.createDynamicsCompressor()
+      limit.threshold.value = -9
+      limit.knee.value = 6
+      limit.ratio.value = 20
+      limit.attack.value = 0.002
+      limit.release.value = 0.12
+      // 누르기 전에 튀어나오는 첫 순간을 받아 낼 여유
+      const trim = ctx.createGain()
+      trim.gain.value = 0.7
+      out.connect(limit).connect(trim).connect(ctx.destination)
       noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
       const data = noise.getChannelData(0)
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
@@ -57,7 +67,8 @@ export function sound() {
         siren: loop('triangle', 'lowpass', 2400),
       }
     }
-    if (ctx.state === 'suspended') void ctx.resume()
+    // iPhone에서 전화가 오면 'interrupted'가 되므로 멈춘 상태는 모두 다시 켠다.
+    if (ctx.state !== 'running') void ctx.resume()
   }
   function tone(freq: number, len: number, gain: number, after = 0, type: OscillatorType = 'sine', to = freq) {
     if (!ctx) return
@@ -108,7 +119,10 @@ export function sound() {
       hiss(180, 0.5, 0.5, 0.5)
     },
     stall() {
-      for (let i = 0; i < 4; i++) hiss(140, 0.13, 0.8, i * 0.1 + i * i * 0.015)
+      for (let i = 0; i < 4; i++) {
+        hiss(140, 0.13, 1.6, i * 0.1 + i * i * 0.015)
+        hiss(620, 0.08, 0.35, i * 0.1 + i * i * 0.015)
+      }
     },
     belt() {
       hiss(2600, 0.04, 0.4)
@@ -119,7 +133,7 @@ export function sound() {
       hiss(900, 0.05, 0.3)
     },
     park() {
-      for (let i = 0; i < 5; i++) hiss(2000, 0.03, 0.35, i * 0.055, 3)
+      for (let i = 0; i < 5; i++) hiss(2000, 0.03, 0.7, i * 0.055, 3)
     },
     release() {
       hiss(1300, 0.05, 0.35)
@@ -133,8 +147,10 @@ export function sound() {
       for (let i = 0; i < 9; i++) hiss(1900, 0.035, 0.45, i * 0.028, 5)
     },
     bump() {
-      hiss(90, 0.2, 1.4)
-      hiss(110, 0.22, 1.2, 0.17)
+      hiss(90, 0.2, 2.4)
+      hiss(110, 0.22, 2, 0.17)
+      hiss(560, 0.09, 0.45)
+      hiss(620, 0.09, 0.4, 0.17)
     },
     crash() {
       hiss(240, 0.9, 1.6)
@@ -167,7 +183,8 @@ export function sound() {
         const v = Math.abs(a.v),
           load = c.throttle
         set('low', a.rpm ? 0.05 + load * 0.05 : 0, 150 + a.rpm * 0.12 + load * 380)
-        set('high', a.rpm ? 0.012 + load * 0.02 : 0, 260 + a.rpm * 0.22)
+        // 휴대폰 스피커는 낮은 음을 못 내므로 중간 음을 섞는다.
+        set('high', a.rpm ? 0.02 + load * 0.024 : 0, 520 + a.rpm * 0.3)
         loops.low.osc!.frequency.setTargetAtTime(Math.max(20, a.rpm / 30), ctx.currentTime, 0.04)
         loops.high.osc!.frequency.setTargetAtTime(Math.max(20, a.rpm / 15), ctx.currentTime, 0.04)
         set('road', Math.min(0.32, v * 0.017), 190 + v * 16)
@@ -188,7 +205,7 @@ export function sound() {
           if (!was.rpm && now.rpm) effects.start()
           if (was.rpm && !now.rpm) effects.stall()
           if (was.gear !== now.gear) effects.gear()
-          if (now.tick >= 0 && was.tick !== now.tick) hiss(now.tick % 2 ? 2300 : 1700, 0.025, 0.3, 0, 4)
+          if (now.tick >= 0 && was.tick !== now.tick) hiss(now.tick % 2 ? 2300 : 1700, 0.03, 0.65, 0, 4)
           if (was.wipe !== now.wipe) hiss(520, 0.4, 0.12)
         }
       }

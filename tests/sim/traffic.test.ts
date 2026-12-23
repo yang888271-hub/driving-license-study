@@ -40,3 +40,25 @@ it('600초 동안 앞차 간격과 신호 준수', () => {
   expect(gap).toBeGreaterThan(4)
   expect(red).toBe(0)
 })
+
+it.each(routes.map((r, i) => [r.name, i] as const))('%s 노선: 신호 없는 교차로에서 차끼리 겹치지 않는다', (_, route) => {
+  const track = roadTrack(data, city, routes[route]),
+    { crossing } = routes[route]
+  const sim = traffic(
+    track,
+    { test: 'road', mode: 'free', license: '1a', voice: false, route, section: 0, inspection: 4, seed: 5 },
+    3,
+  )
+  // 내 차는 정지선 앞에 5분 서 있고, 그동안 가로지르는 차와 곧게 가는 차를 본다.
+  let passed = 0,
+    clash = 0
+  for (let i = 0; i < 18000; i++) {
+    sim.update(crossing - 5, 0, i / 60, 0)
+    const cross = sim.env.actors.filter((o) => o.cross)
+    passed += cross.some((o) => Math.abs(o.d) < 0.1) ? 1 : 0
+    for (const o of cross)
+      for (const c of sim.cars) if (Math.abs(o.s - c.s) < 3 && Math.abs(o.d - c.d) < 3) clash++
+  }
+  expect(passed).toBeGreaterThan(0)
+  expect(clash).toBe(0)
+})

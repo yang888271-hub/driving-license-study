@@ -129,13 +129,11 @@ function shopFront(lit: boolean) {
     })
   })
 }
-export function buildings(world: T.Scene, weather: Weather, mobile: boolean) {
+export function buildings(world: T.Scene, weather: Weather, mobile: boolean, chunk: (p: Point) => string) {
   type Bin = { p: number[]; n: number[]; uv: number[] }
   const bins = new Map<string, Bin>()
   const night = weather === 'night'
   const made: { dispose(): void }[] = []
-  const size = mobile ? 340 : 200
-  const chunk = (p: Point) => Math.floor(p.x / size) + ',' + Math.floor(p.y / size)
   function bin(key: string) {
     if (!bins.has(key)) bins.set(key, { p: [], n: [], uv: [] })
     return bins.get(key)!

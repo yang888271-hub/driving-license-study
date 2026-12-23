@@ -35,10 +35,17 @@ export function rumble(strong: number, weak: number, ms = 120) {
       })
       .catch(() => {})
 }
+let live = false
 export function readPad(pad: Pad | null, c: ControlState, manual: boolean) {
   if (!pad || !navigator.getGamepads) return
   const connected = Array.from(navigator.getGamepads()).find((p) => p?.id === pad.id)
-  if (!connected) return
+  if (!connected) {
+    // 달리다 선이 빠지면 밟고 있던 값이 남지 않게 모두 놓는다.
+    if (live) c.steer = c.throttle = c.brake = c.clutch = 0
+    live = false
+    return
+  }
+  live = true
   const inputs = sample(connected)
   pad.bindings.forEach((b, i) => {
     const key = axes[i]

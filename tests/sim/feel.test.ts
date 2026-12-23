@@ -142,7 +142,7 @@ describe('운전 조건', () => {
       expect(track.vans!.length).toBeGreaterThanOrEqual(3)
       expect(track.ice!.length).toBeGreaterThanOrEqual(2)
       for (const s of [...track.vans!, ...track.ice!.flat()]) {
-        for (const u of [...city.signals, city.crossing]) expect(Math.abs(s - u)).toBeGreaterThan(35)
+        for (const u of [...track.city!.signals, track.city!.crossing]) expect(Math.abs(s - u)).toBeGreaterThan(35)
         for (const q of track.turns) expect(s < q.start - 35 || s > q.end + 40).toBe(true)
       }
     }
