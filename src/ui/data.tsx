@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import type { BankMeta, Criteria, Question, Settings, TestItem, TestKind } from '../lib/types'
 import { db, getKv, mergeSettings } from '../lib/db'
 import { ymd } from '../lib/date'
+import { saveImages } from '../lib/offline'
 
 interface Data {
   bank: Question[]; meta: BankMeta; byId: Map<string, Question>
@@ -38,6 +39,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .then(([q, skill, road]) => setFiles({ q, skill, road })).catch(e => setErr(String(e.message ?? e)))
     db.open().catch(() => setErr('이 브라우저에서 기록 저장소를 열 수 없어요. 시크릿 창이라면 일반 창에서 열어 주세요.'))
   }, [])
+  useEffect(() => {
+    if (!files) return
+    const srcs = [...new Set(files.q.questions.flatMap(q => [q.image, q.explanationImage].flatMap(i => i ? [i.src] : [])))]
+    const f = () => void saveImages(srcs)
+    f(); addEventListener('online', f); return () => removeEventListener('online', f)
+  }, [files])
   useEffect(() => {
     if (!settings) return
     const el = document.documentElement, mq = matchMedia('(prefers-color-scheme: dark)')

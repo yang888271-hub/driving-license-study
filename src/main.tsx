@@ -4,10 +4,12 @@ import { registerSW } from 'virtual:pwa-register'
 import './index.css'
 import App from './App'
 import { DataProvider } from './ui/data'
+import { offlineUnavailable } from './lib/offline'
 
 // 새 버전은 홈 화면에 있을 때만 적용해요. 시험이나 기록 입력 중에 새로고침되지 않게요.
 const update = registerSW({
   immediate: true,
+  onRegisterError: offlineUnavailable,
   onNeedRefresh() {
     const apply = () => { if (['', '#/', '#'].includes(location.hash)) void update(true) }
     addEventListener('hashchange', apply); apply()

@@ -9,12 +9,14 @@ import { pct, streak, theoryStats } from '../lib/stats'
 import { addDays, dday, diffDays, shortDate, ymd } from '../lib/date'
 import { Lane, ScoreSign } from '../ui/kit'
 import { useData } from '../ui/data'
+import { useOffline } from '../lib/offline'
 import { go } from '../ui/router'
 import { startReview } from './Drill'
 
 const GOAL = 3
 export default function Home() {
   const { byId, settings: s, criteria, today } = useData()
+  const off = useOffline()
   const d = useLiveQuery(async () => ({
     attempts: await db.attempts.toArray(), cards: await db.cards.toArray(),
     logs: (await db.logs.toArray()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), mock: await getKv<MockSession>('mock'),
@@ -74,6 +76,10 @@ export default function Home() {
           : <p className="text-sub mt-1">아직 푼 모의고사가 없어요. 합격선은 {lic.pass}점이에요.</p>}
       </section>
       <p className="text-center text-sm text-sub tabular-nums">오늘 {todayN}문항 · 문제은행 1,000개 중 {st.solved}개를 풀었어요</p>
+      {off.state !== 'off' && <p className="text-center text-sm text-sub tabular-nums !mt-1">{
+        off.state === 'ready' ? '인터넷 없이도 쓸 수 있어요'
+          : off.state === 'paused' ? `그림 ${off.done}/${off.total}개 저장됨. 인터넷에 연결되면 이어서 받아요`
+          : `오프라인용 그림 저장 중 ${off.done}/${off.total}. 끝날 때까지 앱을 열어 두세요`}</p>}
     </div>
   )
 }

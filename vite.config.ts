@@ -1,9 +1,17 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// 그림이 바뀌면 저장소 이름도 바뀌어서 새 그림을 다시 받아요
+const hash = createHash('sha256')
+for (const f of readdirSync('public/assets/q').sort()) hash.update(f).update(readFileSync(`public/assets/q/${f}`))
+const IMG_CACHE = `q-img-${hash.digest('hex').slice(0, 10)}`
+
 export default defineConfig({
+  define: { __IMG_CACHE__: JSON.stringify(IMG_CACHE) },
   base: './', // GitHub Pages 하위 경로에서도 그대로 동작
   plugins: [
     react(),
@@ -12,8 +20,9 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icons/*.png'],
       workbox: {
-        // 문항 그림까지 모두 저장해서 인터넷 없이도 전부 풀 수 있게 해요
-        globPatterns: ['**/*.{js,css,html,json,webp,png,svg}'],
+        // 앱과 문제 데이터는 여기서, 문항 그림은 src/lib/offline.ts에서 저장해요
+        globPatterns: ['**/*.{js,css,html,json,png,svg}'],
+        runtimeCaching: [{ urlPattern: /\/assets\/q\/[^/]+\.webp$/, handler: 'CacheFirst', options: { cacheName: IMG_CACHE } }],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
       manifest: {
