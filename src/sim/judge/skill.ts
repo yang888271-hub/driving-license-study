@@ -70,6 +70,7 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
     red: false,
     phase,
     events: log.events,
+    coach: '',
   }
   let ticks = 0
   function judge(a: Vehicle, c: ControlState) {
@@ -130,13 +131,21 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
     const over = (n: number) => n.toFixed(2) + ' m'
     if (pos.error > 9 || s < start - 3 || Math.abs(s - old) > 3)
       hit('dq_skip', '진행 방향 이탈', '코스 순서 유지')
+    let margin = Infinity
     for (const f of [0, a.base])
       for (const side of [-1, 1]) {
         const wheel = track.locate(offset(a, f, side * 0.81), s)
         if (Math.abs(wheel.s - bay.center) < bay.entry + bay.width / 2) {
+          const edge = bay.aisle / 2
+          const room =
+            wheel.d <= edge
+              ? Math.min(wheel.d + edge, wheel.d < -edge ? -1 : Infinity)
+              : Math.min(bay.width / 2 - Math.abs(wheel.s - bay.center), edge + bay.length - wheel.d)
+          margin = Math.min(margin, room - 0.06)
           if (!inBay(track, wheel.s, wheel.d + side * 0.06))
             hit('park', '바퀴 검지선 접촉', '선 안쪽', 'line')
         } else {
+          margin = Math.min(margin, data.lane / 2 - data.line / 2 - Math.abs(wheel.d))
           if (Math.abs(wheel.d) >= data.lane / 2 - data.line / 2)
             hit('lane', over(Math.abs(wheel.d)), '차선 안쪽')
           if (
@@ -203,7 +212,7 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
     if (front >= cross - 9 && front <= cross && red && stopped) waiting++
     if ((front > cross && previousFront <= cross && red) || (front > cross && front < cross + 2 && stopped))
       hit('dq_redlight', red ? '적색 진입' : '정지선 침범', '정지선 전 정지')
-    blocking = front >= cross - 5 && s < track.turns[2].end && !red && stopped ? blocking + 1 : 0
+    blocking = front >= cross - 5 && s < track.crossTurn.end && !red && stopped ? blocking + 1 : 0
     if (blocking >= 1200) hit('cross', '20초 이상 정지', '20초 미만')
     if (inPark && parkTime < 0) parkTime = t
     if (parkTime >= 0 && s <= bay.center + 7.5) {
@@ -230,45 +239,72 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
     if (excess >= (timeTick + 1) * 5)
       hit('time', Math.floor(excess) + '초 초과', '5초마다', 'time' + ++timeTick)
     const turn = track.turns.find((q) => s < q.end)
+    const onSlope = !slopeDone && front >= data.slope.start - 14 && front <= stop[1]
+    const radius = a.base / Math.tan((35 * Math.PI) / 180)
+    const bayYaw = track.at(bay.center).yaw - Math.PI / 2
+    const align = Math.abs(Math.atan2(Math.sin(a.yaw - bayYaw), Math.cos(a.yaw - bayYaw)))
+    const clearCm = Math.max(0, Math.round(margin * 100))
+    state.coach =
+      cfg.mode === 'exam'
+        ? ''
+        : onSlope || (slopeTime >= 0 && front < track.bottom && !slopeDone)
+          ? front < stop[0]
+            ? `경사로 코칭 · 정지선까지 ${(stop[0] - front).toFixed(1)}m · 오르막에서 천천히 제동하세요`
+            : !slopeDone
+              ? `경사로 코칭 · 3초 정지 ${(Math.min(180, hold) / 60).toFixed(1)}/3.0초 · 밀림 ${(rollbackMax * 100).toFixed(0)}cm (허용 50cm)`
+              : `경사로 코칭 · 반클러치(35~65%)를 유지하며 출발 · 밀림 ${(rollbackMax * 100).toFixed(0)}cm`
+          : s > bay.center - 18 && s < bay.center + 8.5
+            ? !parked
+              ? d < 2
+                ? s < bay.center + radius - 0.35
+                  ? `T자 1/4 진입 · 통로 중앙 유지 · 정지 지점까지 ${(bay.center + radius - 0.12 - s).toFixed(1)}m (여유 ${clearCm}cm)`
+                  : `T자 2/4 후진 시작 · 정지 후 R 기어, 핸들을 오른쪽 끝까지 감고 후진하세요 (여유 ${clearCm}cm)`
+                : align > 0.14
+                  ? `T자 2/4 회전 진입 · 오른쪽 거울로 모서리를 보며 차체를 나란히 맞추세요 (${Math.round((align * 180) / Math.PI)}° 남음 · 여유 ${clearCm}cm)`
+                  : `T자 3/4 확인선 후진 · 핸들을 0°로 풀고 확인선까지 ${(bay.aisle / 2 + bay.length - bay.confirm - d).toFixed(2)}m 더 후진하세요`
+              : !braked
+                ? 'T자 4/4 확인 완료 · 완전히 멈춘 뒤 주차브레이크(P)를 체결하세요'
+                : 'T자 출차 · 주차브레이크 해제 → 1단 전진 → 모서리 통과 후 오른쪽으로 끝까지 감으세요'
+            : ''
     state.hint = !moving
       ? '좌측 방향지시등을 켜고 출발하세요'
-      : !slopeDone && front <= stop[1]
+      : onSlope
         ? front < stop[0]
           ? '경사로 정지 구간에서 3초 정지하세요'
           : '정지 유지 · ' + Math.max(0, Math.ceil((180 - hold) / 60)) + '초'
         : front > cross - 24 && front <= cross
           ? '신호에 따라 좌회전하세요'
-          : turn && turn.start - s < 20
-            ? turn.k < 0
-              ? '좌회전하세요'
-              : '우회전하세요'
-            : s > bay.center - 22 && s < bay.center + 7.5
-              ? !parked
-                ? '오른쪽 직각주차 · 확인선까지 후진하세요'
-                : !braked
-                  ? '정지 후 주차브레이크를 채우세요'
-                  : '주차브레이크를 풀고 출차하세요'
-              : s >= begin - 10 && s < end
-                ? s < end - 10
-                  ? '가속 구간입니다'
-                  : '감속하세요'
+          : s > bay.center - 22 && s < bay.center + 7.5
+            ? !parked
+              ? '오른쪽 직각주차 · 확인선까지 후진하세요'
+              : !braked
+                ? '정지 후 주차브레이크를 채우세요'
+                : '주차브레이크를 풀고 출차하세요'
+            : s >= begin - 10 && s < end
+              ? s < end - 10
+                ? '가속 구간입니다'
+                : '감속하세요'
+              : turn && turn.start - s < 20
+                ? turn.k < 0
+                  ? '좌회전하세요'
+                  : '우회전하세요'
                 : s > track.length - 24
                   ? '우측 방향지시등을 켜고 종료선을 지나 정지하세요'
                   : '직진하세요'
     state.order = !moving
       ? '출발하세요'
-      : !slopeDone && front <= stop[1]
+      : onSlope
         ? '경사로 구간입니다'
         : front > cross - 24 && front <= cross
           ? '교차로에서 좌회전하세요'
-          : turn && turn.start - s < 20
-            ? turn.k < 0
-              ? '좌회전하세요'
-              : '우회전하세요'
-            : s > bay.center - 22 && s < bay.center + 7.5
-              ? '직각주차 구간입니다'
-              : s >= begin - 10 && s < end
-                ? '가속 구간입니다'
+          : s > bay.center - 22 && s < bay.center + 7.5
+            ? '직각주차 구간입니다'
+            : s >= begin - 10 && s < end
+              ? '가속 구간입니다'
+              : turn && turn.start - s < 20
+                ? turn.k < 0
+                  ? '좌회전하세요'
+                  : '우회전하세요'
                 : s > track.length - 24
                   ? '종료 지점입니다'
                   : ''

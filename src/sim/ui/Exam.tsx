@@ -1,7 +1,7 @@
 import { LICENSE } from '../../lib/exam'
 import type { Session } from '../session'
 
-export const WEATHER = { clear: '맑은 낮', rain: '비', snow: '눈', fog: '안개', night: '밤' }
+export const WEATHER = { clear: '맑은 낮', sunset: '노을', rain: '비', snow: '눈', fog: '안개', night: '밤' }
 export const EXTRAS = [
   ['wind', '옆바람', '차가 옆으로 밀려요. 핸들을 조금씩 바로잡으세요.'],
   ['load', '짐 가득', '늦게 출발하고 정지거리가 길어져요.'],
@@ -21,7 +21,7 @@ export function Boarding({ session: { cfg, track }, board }: { session: Session;
     ['응시번호', number],
     ['종별', LICENSE[cfg.license].label],
     ['차량', car],
-    ['코스', track.route ? track.route.name + ' 노선' : '장내 1코스'],
+    ['코스', track.route ? track.route.name + ' 노선' : '장내 ' + (track.data.name ?? '1코스')],
     ['날씨', conditions(cfg)],
   ]
   return (
@@ -55,6 +55,56 @@ export function Terminal({ session: { cfg } }: { session: Session }) {
       <span data-field="clock">00:00</span>
       <small data-field="place" />
       <em>돌발</em>
+    </div>
+  )
+}
+export type WalkSide = 'front' | 'right' | 'rear' | 'left'
+const WALK_SIDES: [WalkSide, string, string][] = [
+  ['front', '앞 (범퍼·전조등)', '차 앞쪽과 범퍼 아래에 장애물이 없는지 확인했어요.'],
+  ['right', '오른쪽 (타이어)', '조수석 쪽 타이어 공기압과 옆 공간을 확인했어요.'],
+  ['rear', '뒤 (후미·사각)', '차 뒤쪽 사각지대와 후미등을 확인했어요.'],
+  ['left', '왼쪽 (운전석)', '운전석 쪽 타이어와 승차 공간의 안전을 확인했어요.'],
+]
+export function WalkAround({
+  side,
+  checked,
+  exam,
+  flat,
+  look,
+  enterCar,
+}: {
+  side: WalkSide
+  checked: WalkSide[]
+  exam: boolean
+  flat?: boolean
+  look: (s: WalkSide) => void
+  enterCar: () => void
+}) {
+  const current = WALK_SIDES.find(([k]) => k === side)!
+  const lowTire = !exam && flat && side === 'right'
+  return (
+    <div className="walkaround" role="region" aria-label="탑승 전 차량 주변 점검">
+      <div className="walk-head">
+        <b>탑승 전 3D 차량 주변 점검 ({checked.length}/4 방향)</b>
+        <span>
+          {exam
+            ? '차량 주변을 확인한 뒤 탑승하세요.'
+            : lowTire
+              ? '오른쪽 타이어 공기압이 낮아요! 주행 중 쏠림에 대비하세요.'
+              : current[2]}
+        </span>
+      </div>
+      <div className="walk-btns">
+        {WALK_SIDES.map(([k, label]) => (
+          <button key={k} aria-pressed={checked.includes(k)} className={side === k ? 'active' : ''} onClick={() => look(k)}>
+            {checked.includes(k) ? '✓ ' : ''}
+            {label}
+          </button>
+        ))}
+        <button className="enter" onClick={enterCar}>
+          운전석 문 열고 탑승
+        </button>
+      </div>
     </div>
   )
 }

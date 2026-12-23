@@ -8,18 +8,21 @@ const GLASS = 0x141c24,
   RUBBER = 0x14161a,
   TRIM = 0x23272c
 
-function colored(geo: T.BufferGeometry, color: number) {
+function colored(geo: T.BufferGeometry, color: number, shade = true) {
   const g = geo.index ? geo.toNonIndexed() : geo
   g.deleteAttribute('uv')
-  const c = new T.Color(color),
-    n = g.attributes.position.count
-  g.setAttribute(
-    'color',
-    new T.BufferAttribute(
-      Float32Array.from({ length: n * 3 }, (_, i) => c.toArray()[i % 3]),
-      3,
-    ),
-  )
+  const pos = g.attributes.position,
+    c = new T.Color(color),
+    base = c.toArray(),
+    out = new Float32Array(pos.count * 3)
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i),
+      ao = shade ? Math.min(1.03, 0.76 + Math.max(0, y) * 0.28) : 1
+    out[i * 3] = Math.min(1, base[0] * ao)
+    out[i * 3 + 1] = Math.min(1, base[1] * ao)
+    out[i * 3 + 2] = Math.min(1, base[2] * ao)
+  }
+  g.setAttribute('color', new T.BufferAttribute(out, 3))
   return g
 }
 /** 옆모습을 폭만큼 밀어낸다. 앞은 -Z, 오른쪽은 +X. belt 위는 안쪽으로 좁힌다. */
@@ -49,19 +52,30 @@ function box(x: number, y: number, z: number, w: number, h: number, l: number, c
 function wheels(front: number, rear: number, half: number, r = 0.33, wide = 0.2) {
   return [front, rear].flatMap((z) =>
     [-1, 1].flatMap((side) => {
-      const tire = new T.CylinderGeometry(r, r, wide, 20)
-      const rim = new T.CylinderGeometry(r * 0.62, r * 0.62, wide + 0.012, 12)
-      const hub = new T.CylinderGeometry(r * 0.2, r * 0.2, wide + 0.03, 8)
-      return [
-        [tire, RUBBER],
-        [rim, 0x9aa1a8],
-        [hub, 0x3a3f45],
-      ].map(([g, c]) => {
-        const geo = g as T.BufferGeometry
-        geo.rotateZ(Math.PI / 2)
-        geo.translate(side * half, r, z)
-        return colored(geo, c as number)
+      const tire = new T.CylinderGeometry(r, r, wide, 22)
+      const disc = new T.CylinderGeometry(r * 0.66, r * 0.66, wide + 0.008, 16)
+      const rim = new T.CylinderGeometry(r * 0.56, r * 0.56, wide + 0.016, 14)
+      const hub = new T.CylinderGeometry(r * 0.2, r * 0.2, wide + 0.032, 10)
+      const spokes = [0, 1, 2, 3, 4].map((k) => {
+        const s = new T.BoxGeometry(wide + 0.024, r * 1.12, r * 0.13)
+        s.rotateX((k * Math.PI) / 5)
+        s.translate(side * half, r, z)
+        return colored(s, 0xc3c9d0, false)
       })
+      return [
+        ...[
+          [tire, RUBBER],
+          [disc, 0x2c3036],
+          [rim, 0xa8b0b8],
+          [hub, 0x343940],
+        ].map(([g, c]) => {
+          const geo = g as T.BufferGeometry
+          geo.rotateZ(Math.PI / 2)
+          geo.translate(side * half, r, z)
+          return colored(geo, c as number, false)
+        }),
+        ...spokes,
+      ]
     }),
   )
 }
@@ -77,8 +91,10 @@ function outline(points: number[][], arches: number[] = [], r = 0.38) {
 }
 function lamps(front: number, rear: number, half: number, y: number, size = 0.32) {
   return [-1, 1].flatMap((side) => [
-    box(side * half, y, -front, size, 0.13, 0.06, 0xf4f7ff),
-    box(side * half, y + 0.05, rear, size, 0.15, 0.06, 0x8f1016),
+    box(side * half, y, -front, size, 0.12, 0.06, 0xf4f7ff),
+    box(side * (half + size * 0.42), y, -front + 0.01, size * 0.24, 0.11, 0.055, 0xf2a12e),
+    box(side * half, y + 0.05, rear, size, 0.14, 0.06, 0xa8121a),
+    box(side * (half - size * 0.28), y + 0.02, rear + 0.005, size * 0.36, 0.05, 0.06, 0xe9eef5),
   ])
 }
 const plate = (z: number, y: number, truck = false) => box(0, y, z, 0.5, 0.12, 0.03, truck ? 0xe9edf0 : 0xf4f6f8)
@@ -130,17 +146,23 @@ function car(suv: boolean): Parts {
     ]),
     rest: mergeGeometries([
       hull(glass, 1.6, GLASS, 0.95 + h, 0.3, 0.03),
-      box(0, 0.33 + h * 0.3, 0, 1.6, 0.16, 4.3, TRIM),
-      box(0, 0.62 + h, -2.32, 0.86, 0.13, 0.05, TRIM),
-      box(0, 0.4 + h * 0.6, -2.3, 1.2, 0.14, 0.06, TRIM),
+      box(0, 0.33 + h * 0.3, 0, 1.64, 0.16, 4.32, TRIM),
+      box(0, 0.62 + h, -2.32, 0.94, 0.16, 0.05, TRIM),
+      box(0, 0.68 + h, -2.33, 0.98, 0.028, 0.055, 0xc7ced6),
+      box(0, 0.38 + h * 0.6, -2.3, 1.28, 0.13, 0.06, TRIM),
+      box(0, 0.36 + h * 0.5, 2.28, 1.38, 0.12, 0.07, TRIM),
+      box(0.46, 0.31 + h * 0.4, 2.31, 0.12, 0.06, 0.08, 0xadb5bd),
+      box(0, 1.44 + h * 1.3, suv ? 1.15 : 0.68, 0.04, 0.09, 0.16, TRIM),
       ...lamps(2.27, 2.29, 0.66, 0.66 + h),
       plate(-2.345, 0.46 + h * 0.7),
       plate(2.325, 0.64 + h),
       ...[-1, 1].flatMap((side) => [
-        // 문 이음매와 손잡이
+        // 문 이음매, 크롬 몰딩, 손잡이
         box(side * 0.905, 0.62 + h, -0.42, 0.012, 0.5, 0.012, TRIM),
         box(side * 0.905, 0.62 + h, 0.5, 0.012, 0.5, 0.012, TRIM),
-        box(side * 0.91, 0.8 + h, 0.3, 0.02, 0.03, 0.16, 0x9aa1a8),
+        box(side * 0.898, 0.92 + h, 0.08, 0.016, 0.022, 1.72, 0xbec5cd),
+        box(side * 0.91, 0.8 + h, 0.3, 0.02, 0.03, 0.16, 0xadb5bd),
+        box(side * 0.91, 0.8 + h, -0.58, 0.02, 0.03, 0.16, 0xadb5bd),
       ]),
       ...wheels(-1.38, 1.38, 0.8),
     ]),
@@ -174,23 +196,36 @@ function truck(exam: boolean): Parts {
     paint: mergeGeometries([
       hull(cab, 1.7, 0xffffff, 1.2, 0.08, 0.05),
       ...[-1, 1].map((side) => box(side * 0.83, 0.95, 0.98, 0.05, 0.46, 2.85, 0xffffff)),
+      ...[-1, 1].flatMap((side) =>
+        [-0.05, 0.62, 1.3, 1.98].map((z) => box(side * 0.86, 0.95, z, 0.03, 0.42, 0.07, 0xffffff)),
+      ),
       ...[-0.43, 2.4].map((z) => box(0, 0.95, z, 1.7, 0.46, 0.05, 0xffffff)),
     ]),
     rest: mergeGeometries([
       hull(windows, 1.71, GLASS, 1.2, 0.08, 0.01),
-      colored(wind, GLASS),
-      box(0, 0.8, 0.98, 1.66, 0.07, 2.85, 0x5b6067),
-      box(0, 0.55, 0.6, 0.7, 0.18, 3.7, TRIM),
-      box(0, 0.5, -2.34, 1.6, 0.2, 0.08, TRIM),
+      colored(wind, GLASS, false),
+      box(0, 0.8, 0.98, 1.66, 0.07, 2.85, 0x545961),
+      box(0, 0.55, 0.6, 0.72, 0.18, 3.74, TRIM),
+      box(0, 0.5, -2.35, 1.66, 0.22, 0.09, TRIM),
+      box(0, 0.78, -2.365, 0.96, 0.16, 0.04, TRIM),
+      box(0, 0.84, -2.37, 0.92, 0.025, 0.045, 0xc3cad2),
+      ...[-0.32, 0.22].map((x) => box(x, 1.19, -2.26, 0.44, 0.022, 0.03, TRIM)),
       ...lamps(2.36, 2.43, 0.66, 0.76, 0.28),
       ...[-1, 1].flatMap((side) => [
         box(side * 1.0, 1.48, -1.98, 0.14, 0.32, 0.07, TRIM),
         box(side * 0.9, 1.6, -1.95, 0.22, 0.03, 0.03, TRIM),
+        box(side * 0.86, 1.04, -1.18, 0.02, 0.035, 0.15, TRIM),
+        box(side * 0.86, 0.88, -1.92, 0.02, 0.05, 0.1, 0xf09c2b),
+        box(side * 0.74, 0.34, 1.66, 0.22, 0.24, 0.03, RUBBER),
       ]),
       plate(-2.39, 0.54, true),
       plate(2.44, 0.62, true),
       ...(exam
-        ? [box(0, 2.1, -1.2, 0.95, 0.2, 0.28, 0xffd23c), box(0, 0.98, -2.375, 0.8, 0.13, 0.02, 0xffd23c)]
+        ? [
+            box(0, 2.02, -1.2, 1.06, 0.04, 0.34, TRIM),
+            box(0, 2.13, -1.2, 0.96, 0.21, 0.28, 0xffd23c),
+            box(0, 0.98, -2.378, 0.82, 0.13, 0.02, 0xffd23c),
+          ]
         : []),
       ...wheels(-1.42, 1.3, 0.74, 0.32, 0.2),
     ]),
@@ -292,13 +327,32 @@ const makers: Record<Look, () => Parts> = {
 }
 export function models() {
   const cache = new Map<Look, Model>()
-  const skin = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.33, metalness: 0.22 })
-  // 차마다 다른 색은 도색한 부분(tinted)에만 입힌다.
+  const skin = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.3,
+    metalness: 0.22,
+    envMapIntensity: 1.08,
+  })
+  // 차마다 다른 색과 광택은 도색한 부분(tinted)에만 입히고, 타이어·유리 몰딩은 반무광으로 둔다.
   skin.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float tinted;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(color.rgb, vColor.rgb, tinted);')
+      .replace('#include <common>', '#include <common>\nattribute float tinted;\nvarying float vTinted;')
+      .replace(
+        '#include <color_vertex>',
+        '#include <color_vertex>\nvTinted = tinted;\nvColor.rgb = mix(color.rgb, vColor.rgb, tinted);',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTinted;')
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.6, 0.2, vTinted);',
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.08, 0.28, vTinted);',
+      )
   }
+  skin.customProgramCacheKey = () => 'vehicle-skin-v2'
   function build(look: Look): Model {
     const { paint, rest, length } = makers[look]()
     const parts = [paint, rest].map((g, i) =>

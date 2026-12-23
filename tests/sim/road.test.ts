@@ -3,7 +3,7 @@ import routes from '../../public/data/sim/road_routes.json'
 import { roadJudge, roadKinds } from '../../src/sim/judge/road'
 import { scoreMarks } from '../../src/lib/marks'
 import { marks } from '../../src/sim/judge/events'
-import type { Config } from '../../src/sim/core/track'
+import { tunnelDepth, type Config } from '../../src/sim/core/track'
 import { drive, items, tracks } from './pilot'
 import { keyboard } from '../../src/sim/input/keyboard'
 import { vehicle, controls, step } from '../../src/sim/core/vehicle'
@@ -24,6 +24,7 @@ const drives: Drive[] = routes.flatMap((route, i) =>
 for (const [route, license] of [[0, '1a'], [1, '1m'], [2, '1a'], [3, '1m']] as const)
   drives.push({ name: routes[route].name, cfg: { route, license, dash: true }, note: '뛰어나온 아이' })
 drives.push({ name: 'A', cfg: { weather: 'snow', dash: true }, note: '눈길' })
+drives.push({ name: 'B', cfg: { route: 1, weather: 'sunset', license: '1m' }, note: '노을 수동' })
 drives.push({ name: 'C', cfg: { route: 2, weather: 'fog', wind: true, load: true, flat: true }, note: '안개·바람·짐·타이어' })
 it.each(drives)('$name 노선 $note · 100점', ({ cfg }) => {
   const { state: r, fast, met, gears, v, c, actors } = drive(cfg)
@@ -65,6 +66,16 @@ it('노선은 별표 25의 조건을 갖추고 서로 다르다', () => {
   }
   const shape = (i: number) => tracks[i].turns.map((q) => q.angle).join()
   expect(new Set(tracks.map((_, i) => shape(i))).size).toBe(4)
+  for (const track of tracks) {
+    const [t0, t1] = track.city!.tunnel
+    expect(t1 - t0).toBeGreaterThanOrEqual(120)
+    expect(tunnelDepth(track, t0 - 20)).toBe(0)
+    expect(tunnelDepth(track, (t0 + t1) / 2)).toBe(1)
+    expect(tunnelDepth(track, t1 + 20)).toBe(0)
+    for (const q of track.turns) expect(t1 < q.start - 20 || t0 > q.end + 20).toBe(true)
+    for (const u of [...track.city!.signals, track.city!.crossing])
+      expect(t1 < u - 35 || t0 > u + 20).toBe(true)
+  }
 })
 it('도로주행 제한속도 초과와 보호구역 경계', () => {
   const track = tracks[0]

@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import data from '../../public/data/sim/skill_course_01.json'
+import data2 from '../../public/data/sim/skill_course_02.json'
+import data3 from '../../public/data/sim/skill_course_03.json'
 import criteria from '../../public/data/skill_test.json'
-import { skillTrack } from '../../src/sim/core/track'
+import { skillTrack, type Layout } from '../../src/sim/core/track'
 import { vehicle, controls, step } from '../../src/sim/core/vehicle'
 import { marks } from '../../src/sim/judge/events'
 import { skillJudge, skillKinds, rollback } from '../../src/sim/judge/skill'
@@ -9,6 +11,7 @@ import { scoreMarks } from '../../src/lib/marks'
 import type { TestItem } from '../../src/lib/types'
 
 const items = criteria.items as TestItem[],
+  courses: Layout[] = [data, data2, data3],
   track = skillTrack(data)
 const config = {
   test: 'skill',
@@ -20,14 +23,16 @@ const config = {
   voice: false,
   inspection: 4,
 } as const
-it('코스 규격과 분류', () => {
-  expect(track.length).toBeGreaterThan(300)
-  expect(data.accel[1] - data.accel[0]).toBe(40)
-  expect(data.slope.up).toBeGreaterThanOrEqual(0.1)
-  expect(data.slope.up).toBeLessThanOrEqual(0.125)
-  expect(track.height(36, 0)).toBeCloseTo(1.2)
-  expect(data.parking.length).toBeGreaterThanOrEqual(4.8)
-  expect(data.roadWidth).toBeGreaterThanOrEqual(7)
+it.each(courses.map((c) => [c.name, c] as const))('%s 규격과 분류', (_, layout) => {
+  const tr = skillTrack(layout)
+  expect(tr.length).toBeGreaterThan(300)
+  expect(layout.accel[1] - layout.accel[0]).toBe(40)
+  expect(layout.slope.up).toBeGreaterThanOrEqual(0.1)
+  expect(layout.slope.up).toBeLessThanOrEqual(0.125)
+  const crest = tr.at(layout.slope.start + 13)
+  expect(tr.height(crest.x, crest.y)).toBeCloseTo(1.2)
+  expect(layout.parking.length).toBeGreaterThanOrEqual(4.8)
+  expect(layout.roadWidth).toBeGreaterThanOrEqual(7)
   expect(Object.keys(skillKinds).sort()).toEqual(items.map((i) => i.id).sort())
 })
 it.each([
@@ -36,15 +41,16 @@ it.each([
   [0.999, 'slope'],
   [1, 'dq_slope1m'],
 ] as const)('경사로 %f', (v, k) => expect(rollback(v)).toBe(k))
-it('수동 모범 주행 100점', () => {
-  const { state: r, judge } = skillJudge(track, config, items)
+it.each(courses.map((c, idx) => [c.name, c, idx] as const))('%s 수동 모범 주행 100점', (_, layout, route) => {
+  const tr = skillTrack(layout)
+  const { state: r, judge } = skillJudge(tr, { ...config, route }, items)
   const a = vehicle('1m'),
     c = controls()
   c.ignition = 'start'
   c.seatbelt = true
   c.clutch = 1
   const tick = () => {
-    step(a, c, track.height)
+    step(a, c, tr.height)
     judge(a, c)
     c.ignition = 'on'
   }
@@ -57,31 +63,34 @@ it('수동 모범 주행 100점', () => {
   }
   c.parkingBrake = false
   c.blinker = 'left'
-  let stopped = 0,
+  let slopeHeld = 0,
+    parkHeld = 0,
     phase = 0,
     travel = 0
   const radius = a.base / Math.tan((35 * Math.PI) / 180),
-    center = data.parking.center
-  for (let i = 0; i < 30000 && !r.done; i++) {
+    center = layout.parking.center,
+    roadYaw = tr.at(center).yaw,
+    [a0, a1] = layout.accel
+  for (let i = 0; i < 32000 && !r.done; i++) {
     const { s } = r
-    const turn = track.turns.find((q) => s < q.end)
-    const stop = s > 23 && s < 28 && stopped < 200
-    if (stop && Math.abs(a.v) < 0.1) stopped++
+    const turn = tr.turns.find((q) => s < q.end)
+    const stop = s > tr.stop[0] - 2 && s < tr.stop[0] + 3 && slopeHeld < 200
+    if (stop && Math.abs(a.v) < 0.1) slopeHeld++
     let brake =
       stop ||
-      s > track.length + 0.1 ||
-      (s > track.cross - 5.8 && s < track.cross - 4 && r.red) ||
+      s > tr.length + 0.1 ||
+      (s > tr.cross - 5.8 && s < tr.cross - 4 && r.red) ||
       r.hint.startsWith('돌발') ||
       r.hint === '비상등을 켜세요'
     c.hazard = r.hint === '비상등을 켜세요'
-    c.blinker = s > 340 ? 'right' : turn && turn.k > 0 ? 'right' : 'left'
-    const ref = track.at(s)
+    c.blinker = s > tr.length - 30 ? 'right' : turn && turn.k > 0 ? 'right' : 'left'
+    const ref = tr.at(s)
     c.steer =
       (Math.atan((turn && s >= turn.start ? turn.k : 0) * a.base) * 180) / 35 / Math.PI +
       (ref.yaw - a.yaw) * 1.2 -
       r.d * 0.18
-    c.gear = s > 284 && s < 314 ? 2 : 1
-    c.throttle = s > 284 && s < 312 ? 0.32 : 0
+    c.gear = s > a0 + 2 && s < a1 - 8 ? 2 : 1
+    c.throttle = s > a0 + 2 && s < a1 - 10 ? 0.32 : 0
     if (s >= center + radius - 0.12 && phase === 0) phase = 1
     if (phase && phase < 6) {
       c.steer = 0
@@ -99,7 +108,7 @@ it('수동 모범 주행 100점', () => {
           brake = true
           if (!a.v) {
             c.parkingBrake = true
-            if (++stopped >= 240) {
+            if (++parkHeld >= 40) {
               phase = 4
               travel = 0
             }
@@ -108,7 +117,8 @@ it('수동 모범 주행 100점', () => {
       } else {
         c.parkingBrake = false
         c.steer = r.d <= radius ? 1 : 0
-        if (a.yaw >= -Math.PI / 2 - 0.004) {
+        const diff = Math.atan2(Math.sin(a.yaw - roadYaw), Math.cos(a.yaw - roadYaw))
+        if (diff >= -0.004) {
           phase = 6
           c.steer = 0
         }
@@ -118,9 +128,9 @@ it('수동 모범 주행 100점', () => {
     c.clutch = brake ? 1 : Math.max(0, c.clutch - 1 / 72)
     tick()
     travel += Math.abs(a.v) / 60
-    if (r.events.length) throw Error(JSON.stringify({ r, a, c, phase }))
+    if (r.events.length) throw Error(JSON.stringify({ course: layout.name, r, a, c, phase }))
   }
-  expect(r.done, JSON.stringify({ r, a, phase })).toBe(true)
+  expect(r.done, JSON.stringify({ course: layout.name, r, a, phase })).toBe(true)
   expect(scoreMarks(marks(r.events), items)).toEqual({ score: 100, disqualified: false })
 })
 

@@ -4,11 +4,12 @@ import { course } from './course'
 import { cabin } from './cabin'
 import { fogColor, panorama, randomSource } from './landscape'
 import { mirrors } from './mirrors'
-import { yardTrack, type Track, type Weather } from '../core/track'
+import { tunnelDepth, yardTrack, type Track, type Weather } from '../core/track'
 import { hill, type Vehicle, type ControlState } from '../core/vehicle'
 
 const LIGHT = {
   clear: { sun: 3.5, sky: 1.75, tint: 0xfff0d8, top: 0xdcebfa, low: 0x8e8d72, fog: 0.0042, exposure: 0.92 },
+  sunset: { sun: 3.1, sky: 1.25, tint: 0xffa65c, top: 0x9b82a8, low: 0x614b45, fog: 0.0052, exposure: 0.96 },
   rain: { sun: 0.5, sky: 2.5, tint: 0xdfe6ec, top: 0xc8d2da, low: 0x80827a, fog: 0.0095, exposure: 0.86 },
   snow: { sun: 0.7, sky: 2.3, tint: 0xe8eef5, top: 0xdfe6ee, low: 0xb9bfc6, fog: 0.0105, exposure: 0.8 },
   fog: { sun: 0.35, sky: 2.5, tint: 0xeef1f3, top: 0xd5dbdf, low: 0x8c8f88, fog: 0.025, exposure: 0.86 },
@@ -44,14 +45,15 @@ export function scene(
   const camera = new T.PerspectiveCamera(55, 1, 0.06, mobile ? 350 : 430)
   camera.layers.enable(1)
   const sun = new T.DirectionalLight(look.tint, look.sun),
-    toSun = new T.Vector3(-46, 62, 30)
+    toSun = weather === 'sunset' ? new T.Vector3(-68, 22, -44) : new T.Vector3(-46, 62, 30)
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
   sun.shadow.bias = -0.0006
   sun.shadow.normalBias = 0.05
   const reach = mobile ? 38 : 52
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 230 })
-  world.add(sun, sun.target, new T.HemisphereLight(look.top, look.low, look.sky))
+  const hemi = new T.HemisphereLight(look.top, look.low, look.sky)
+  world.add(sun, sun.target, hemi)
   const sky = panorama(weather, mobile)
   world.add(sky)
   // 차체와 유리, 젖은 길에 하늘이 비치게 한다.
@@ -71,8 +73,8 @@ export function scene(
   )
   shade.scale.set(1.15, 2.6, 1)
   world.add(shade)
-  const beam = weather === 'clear' ? null : new T.SpotLight(0xfff1d6, 0, 90, 0.62, 0.75, 1.35)
-  if (beam) world.add(beam, beam.target)
+  const beam = new T.SpotLight(0xfff1d6, 0, 105, 0.65, 0.75, 1.35)
+  world.add(beam, beam.target)
   const rain = weather === 'rain' ? rainfall(mobile ? 700 : 1500) : null
   if (rain) world.add(rain)
   const flakes = weather === 'snow' ? snowfall(mobile ? 1100 : 2600) : null
@@ -85,7 +87,8 @@ export function scene(
     last = performance.now(),
     dive = 0,
     roll = 0,
-    bump = 0
+    bump = 0,
+    orbitAngle: number | null = null
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     camera.aspect = w / h
@@ -106,9 +109,11 @@ export function scene(
       options: { left: number; right: number; fov: number; reduce: boolean },
       run?: {
         t: number
+        s?: number
         phase: number
         help: boolean
         top: boolean
+        walk?: 'front' | 'right' | 'rear' | 'left' | null
         actors?: import('../traffic/city').Actor[]
       },
     ) {
@@ -167,11 +172,31 @@ export function scene(
         tilt,
         'YXZ',
       )
-      const top = !!run?.top
+      const top = !!run?.top,
+        walk = run?.walk ?? null
       layout.update(a, c, run?.t ?? clock, run?.phase ?? 0, run?.help ?? false, run?.actors)
-      if (top) {
-        camera.position.set(a.y, 19 + ground(a.x, a.y), -a.x)
-        camera.rotation.set(-Math.PI / 2, -a.yaw, 0, 'YXZ')
+      if (walk) {
+        const targets = { front: 0.25, right: Math.PI / 2, rear: Math.PI - 0.22, left: -Math.PI / 2 - 0.25 }
+        const goal = targets[walk]
+        if (orbitAngle === null) orbitAngle = goal
+        else {
+          const delta = Math.atan2(Math.sin(goal - orbitAngle), Math.cos(goal - orbitAngle))
+          orbitAngle += delta * Math.min(1, dt * 6.5)
+        }
+        const midX = a.x + a.base * 0.5 * cos,
+          midY = a.y + a.base * 0.5 * sin,
+          worldAngle = a.yaw + orbitAngle + Math.sin(clock * 0.55) * 0.035,
+          dist = walk === 'left' || walk === 'right' ? 3.85 : 4.55
+        const camX = midX + Math.cos(worldAngle) * dist,
+          camY = midY + Math.sin(worldAngle) * dist
+        camera.position.set(camY, ground(camX, camY) + (walk === 'right' ? 1.18 : 1.56), -camX)
+        camera.lookAt(midY, ground(midX, midY) + 0.85, -midX)
+      } else {
+        orbitAngle = null
+        if (top) {
+          camera.position.set(a.y, 19 + ground(a.x, a.y), -a.x)
+          camera.rotation.set(-Math.PI / 2, -a.yaw, 0, 'YXZ')
+        }
       }
       sky.position.copy(camera.position)
       const floor = ground(a.x, a.y)
@@ -189,12 +214,17 @@ export function scene(
       sun.target.position.set(cx, floor, cz)
       sun.position.copy(sun.target.position).add(toSun)
       renderer.shadowMap.needsUpdate = sun.castShadow
+      const enclosed = place.city?.tunnel && run?.s !== undefined ? tunnelDepth(place, run.s) : 0
+      sun.intensity = look.sun * (1 - enclosed * 0.92)
+      hemi.intensity = look.sky * (1 - enclosed * 0.65) + enclosed * 0.48
+      world.environmentIntensity = (weather === 'night' ? 0.6 : weather === 'sunset' ? 0.92 : 0.8) * (1 - enclosed * 0.62)
       if (beam) {
         const on = c.headlight !== 'off' && a.rpm,
-          far = c.headlight === 'high'
+          far = c.headlight === 'high',
+          scale = weather === 'clear' ? 0.35 + enclosed * 0.85 : 1
         // 안개에서 상향등을 켜면 빛이 되비쳐 앞이 더 안 보인다.
         if (weather === 'fog') (world.fog as T.FogExp2).density = look.fog * (on && far ? 1.5 : on ? 0.92 : 1)
-        beam.intensity = on ? (far ? 700 : 300) : 0
+        beam.intensity = on ? (far ? 700 : 320) * scale : 0
         beam.distance = far ? 130 : 62
         const nose = a.base + 1.05
         beam.position.set(a.y + nose * sin, high + 0.95, -a.x - nose * cos)
@@ -210,12 +240,12 @@ export function scene(
         flakes.rotation.set(Math.min(1.2, a.v / 5), -a.yaw, Math.sin(clock * 0.4) * 0.12, 'YXZ')
       }
       inside.root.visible = false
-      if (tier < 3 || frame++ % 2 === 0) rear.draw(a, floor, options.left, options.right)
+      if (!walk && (tier < 3 || frame++ % 2 === 0)) rear.draw(a, floor, options.left, options.right)
       const behind = renderer.info.render.calls
-      inside.root.visible = !top
-      rear.body(a, floor, top)
+      inside.root.visible = !top && !walk
+      rear.body(a, floor, top || !!walk)
       renderer.render(world, camera)
-      rear.composite()
+      if (!walk) rear.composite()
       canvas.dataset.drawCalls = String(renderer.info.render.calls)
       canvas.dataset.mirrorCalls = String(behind)
       canvas.dataset.triangles = String(renderer.info.render.triangles)

@@ -6,7 +6,7 @@ import { Pause } from 'lucide-react'
 import { LICENSE } from '../../lib/exam'
 import { Cockpit } from './Cockpit'
 import { Options, defaults, fullscreen } from './Options'
-import { Boarding, Terminal, Verdict } from './Exam'
+import { Boarding, Terminal, Verdict, WalkAround, type WalkSide } from './Exam'
 import { windshield } from '../render/wet'
 import { readPad, rumble, loadPad } from '../input/gamepad'
 import { tiltSensor } from '../input/tilt'
@@ -25,10 +25,11 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
   const [license, setLicense] = useState(session?.cfg.license ?? settings.licenseType)
   const [top, overhead] = useState(false)
   const [playing, play] = useState(true)
+  const [rate, setRate] = useState(1)
   const scrub = useRef<HTMLInputElement>(null)
   const seekTo = useRef((_: number) => {})
-  const toggles = useRef({ top, playing })
-  toggles.current = { top, playing }
+  const toggles = useRef({ top, playing, rate })
+  toggles.current = { top, playing, rate }
   const [failed, fail] = useState(false)
   const [paused, pause] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -79,10 +80,24 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       screen.orientation?.unlock?.()
     }
   }, [])
-  // 실전은 응시표를 확인하고 탑승해야 시작한다.
+  // 실전은 응시표를 확인하고 탑승해야 시작하고, 도로주행은 3D 차량 주변 점검을 거친다.
+  const needWalk =
+    !!session?.track.city &&
+    !replay &&
+    session.cfg.mode !== 'free' &&
+    (session.cfg.mode === 'exam' || session.cfg.inspection < 4)
   const [boarded, enter] = useState(replay || session?.cfg.mode !== 'exam')
-  const aboard = useRef(boarded)
+  const [walking, setWalking] = useState(needWalk)
+  const [walkSide, setWalkSide] = useState<WalkSide>('front')
+  const [walkChecked, setWalkChecked] = useState<WalkSide[]>(() =>
+    (['front', 'right', 'rear', 'left'] as WalkSide[]).slice(0, Math.max(1, session?.cfg.inspection ?? 0)),
+  )
+  const walkRef = useRef<WalkSide | null>(needWalk ? 'front' : null)
+  const shownRef = useRef(boarded)
+  shownRef.current = boarded
+  const aboard = useRef(boarded && !needWalk)
   const board = useRef(() => {})
+  const enterDoor = useRef(() => {})
   const [verdict, announce] = useState('')
   const manual = LICENSE[license].manual
   useEffect(() => {
@@ -113,6 +128,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       gear = field('gear'),
       status = field('status')
     const hint = field('hint'),
+      coach = field('coach'),
       grade = field('grade'),
       steer = field('steer')
     const pedals = host.querySelectorAll<HTMLElement>('.pedal')
@@ -171,6 +187,12 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       if (!session?.cfg.voice) return
       audioEngine.enable()
       audioEngine.play('chime')
+    }
+    enterDoor.current = () => {
+      last = performance.now()
+      if (!session?.cfg.voice) return
+      audioEngine.enable()
+      audioEngine.play('door')
     }
     togglePause.current = () => {
       if (run?.exam && !replay && !stopped) {
@@ -268,6 +290,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       if (!replay && !run?.flags.ended) step(a, c, run ? session!.track.height : hill, run?.around())
       if (run) {
         run.flags.playing = toggles.current.playing
+        run.flags.rate = toggles.current.rate
         run.advance(a, c, keys.checks.head)
         host.classList.toggle('crash', run.flags.crash)
       }
@@ -300,7 +323,15 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       if (stopped || !aboard.current || host.classList.contains('upright')) {
         audioEngine.quiet()
         last = now
-        if (!lost && preview > 0) {
+        if (!lost && shownRef.current && walkRef.current) {
+          view!.draw(a, keys.c, config.current, {
+            t: now / 1000,
+            phase: run?.flags.phase ?? 0,
+            help: false,
+            top: false,
+            walk: walkRef.current,
+          })
+        } else if (!lost && preview > 0) {
           view!.draw(a, keys.c, config.current, run?.flags)
           preview--
         }
@@ -433,6 +464,8 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
                 : run.caption()
               : (stage >= 0 && stage < 6 ? stage + 1 + '/6  ' : '') + instruction(a, c, stage, keys.locked)
       hint.hidden = !hint.textContent
+      coach.textContent = flags?.coach ?? ''
+      coach.hidden = !coach.textContent
       pedals.forEach((m) => {
         const value = c[m.dataset.input as 'brake' | 'clutch' | 'throttle']
         m.style.setProperty('--depth', Math.round(100 * value) + '%')
@@ -499,6 +532,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       }
       data-exam={session?.cfg.mode === 'exam' && !replay}
       data-replay={!!replay}
+      data-walk={boarded && walking}
       data-fast={prefs.fast}
       data-mouse={prefs.mouse}
       ref={root}
@@ -520,7 +554,10 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         />
       ))}
       <header>
-        <aside data-field="hint" />
+        <div className="captions">
+          <aside data-field="hint" />
+          <small className="coach" data-field="coach" hidden />
+        </div>
         {lesson && <button onClick={finish}>건너뛰기</button>}
       </header>
       <button className="pause" aria-label="일시정지 및 설정" onClick={toggle}>
@@ -532,25 +569,80 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         </button>
       )}
       {session?.cfg.mode === 'exam' && !replay && <Terminal session={session} />}
-      {session && !boarded && <Boarding session={session} board={() => {
-            aboard.current = true
+      {session && !boarded && (
+        <Boarding
+          session={session}
+          board={() => {
             enter(true)
             board.current()
+            if (!walking) aboard.current = true
           }}
-        />}
+        />
+      )}
+      {session && boarded && walking && (
+        <WalkAround
+          side={walkSide}
+          checked={walkChecked}
+          exam={session.cfg.mode === 'exam'}
+          flat={session.cfg.flat}
+          look={(side) => {
+            walkRef.current = side
+            setWalkSide(side)
+            setWalkChecked((prev) => (prev.includes(side) ? prev : [...prev, side]))
+          }}
+          enterCar={() => {
+            session.cfg.inspection = Math.max(session.cfg.inspection, walkChecked.length)
+            walkRef.current = null
+            setWalking(false)
+            aboard.current = true
+            enterDoor.current()
+          }}
+        />
+      )}
       {verdict && <Verdict text={verdict} />}
       {replay && (
         <div className="scrub">
           <button onClick={() => play(!playing)}>{playing ? '정지' : '재생'}</button>
-          <input
-            aria-label="다시 보기 시간"
-            type="range"
-            min={0}
-            max={replay.frames.at(-1)!.t}
-            step={0.1}
-            ref={scrub}
-            onChange={(e) => seekTo.current(+e.target.value)}
-          />
+          <button
+            aria-label="5초 뒤로"
+            onClick={() => {
+              const next = Math.max(0, +(scrub.current?.value ?? 0) - 5)
+              seekTo.current(next)
+              if (scrub.current) scrub.current.value = String(next)
+            }}
+          >
+            −5초
+          </button>
+          <div className="timeline">
+            <input
+              aria-label="다시 보기 시간"
+              type="range"
+              min={0}
+              max={replay.frames.at(-1)!.t}
+              step={0.1}
+              ref={scrub}
+              onChange={(e) => seekTo.current(+e.target.value)}
+            />
+            {(replay.events ?? []).map((ev, idx) => {
+              const duration = Math.max(0.1, replay.frames.at(-1)!.t)
+              return (
+                <i
+                  key={idx}
+                  className="pin"
+                  style={{ left: `${Math.min(100, Math.max(0, (ev.t / duration) * 100))}%` }}
+                  title={`${ev.t.toFixed(1)}초 감점 지점`}
+                  onClick={() => {
+                    const target = Math.max(0, ev.t - 2)
+                    seekTo.current(target)
+                    if (scrub.current) scrub.current.value = String(target)
+                  }}
+                />
+              )
+            })}
+          </div>
+          <button aria-label="재생 배속" onClick={() => setRate(rate === 1 ? 2 : rate === 2 ? 0.5 : 1)}>
+            {rate}×
+          </button>
           <button onClick={replay.close}>결과</button>
         </div>
       )}

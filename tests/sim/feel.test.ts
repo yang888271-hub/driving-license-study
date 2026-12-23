@@ -78,9 +78,16 @@ describe('실제 운전에서 느끼는 것', () => {
       return run.flags.advice
     }
     expect(go(cfg)).toContain('전조등')
+    expect(go({ ...cfg, weather: 'sunset' })).toContain('전조등')
     expect(go({ ...cfg, weather: 'rain' })).toContain('와이퍼')
     expect(go({ ...cfg, weather: 'clear' })).toBe('')
     expect(go({ ...cfg, mode: 'exam' })).toBe('')
+    const inTunnel = driver({ track, cfg: { ...cfg, weather: 'clear' } }, criteria.items as TestItem[]),
+      sTunnel = track.city!.tunnel[0] + 10,
+      carInTunnel = Object.assign(vehicle('1a'), track.at(sTunnel), { v: 10, rpm: 1200 })
+    inTunnel.state.s = sTunnel
+    inTunnel.advance(carInTunnel, { ...controls(), ignition: 'on', seatbelt: true }, { left: 0, right: 0 })
+    expect(inTunnel.flags.advice).toContain('터널')
   })
 })
 describe('운전 조건', () => {

@@ -27,6 +27,8 @@ const surfaceOf: Record<number, Surface> = {
 export function course(world: T.Scene, track: Track, weather: Weather, mobile: boolean) {
   const { at, length, stop, cross, data } = track
   const night = weather === 'night',
+    dusk = weather === 'sunset',
+    lit = night || dusk,
     snow = weather === 'snow'
   const ground = (p: { x: number; y: number }) => track.height(p.x, p.y)
   const skin = surfaces(weather),
@@ -244,14 +246,14 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     const arm = offset(p, 0, -side * 1.1),
       head = offset(p, 0, -side * 2.1)
     put(cube, skin.materials.plain, arm, 8.15, [2.3, 0.08, 0.09], 0x70787d, true)
-    put(cube, night ? lampOn : skin.materials.plain, head, 8.08, [0.62, 0.1, 0.24], night ? 0xffe3b0 : 0xd7dadb)
-    if (night) {
+    put(cube, lit ? lampOn : skin.materials.plain, head, 8.08, [0.62, 0.1, 0.24], lit ? 0xffe3b0 : 0xd7dadb)
+    if (lit) {
       const spot = offset(p, 0, -side * 2.6)
       pools.push(
         new T.Matrix4().compose(
           new T.Vector3(spot.y, ground(spot) + 0.045, -spot.x),
           new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)),
-          new T.Vector3(17, 17, 1),
+          new T.Vector3(night ? 17 : 12, night ? 17 : 12, 1),
         ),
       )
     }
@@ -308,6 +310,8 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   const city = track.city
   if (city) {
     const last = track.narrow!
+    const tunnel = city.tunnel as [number, number] | undefined
+    const insideTunnel = (s: number, pad = 0) => !!tunnel && s >= tunnel[0] - pad && s <= tunnel[1] + pad
     const crossing = (s: number, room: number) =>
       city.signals.some((u) => Math.abs(s - u - 8) < room) || Math.abs(s - city.crossing - 8) < room
     // 다른 구간의 도로와 겹치는 자리에는 건물을 세우지 않는다.
@@ -326,8 +330,9 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
           box(at(mid, d), w, wide, color, h, t)
         const narrow = last(mid)
         const school = mid >= city.zone[0] && mid < city.zone[1]
-        strip(narrow ? 1.75 : -1.75, narrow ? 7 : 14.4, school ? 0xa4574c : asphalt, -0.06, 0.12)
-        if (snow && !q.k)
+        const covered = insideTunnel(mid)
+        strip(narrow ? 1.75 : -1.75, narrow ? 7 : 14.4, covered ? 0x56595e : school ? 0xa4574c : asphalt, -0.06, 0.12)
+        if (snow && !q.k && !covered)
           // 바퀴가 지나가 드러난 길
           for (const lane of narrow ? [0, 3.5] : [-7, -3.5, 0, 3.5])
             for (const side of [-0.78, 0.78]) strip(lane + side, 0.5, 0x5c5f62, 0.004)
@@ -335,13 +340,50 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
           strip(-1.87, 0.12, yellow)
           strip(-1.63, 0.12, yellow)
         }
-        if (!q.k && Math.floor(s / 5) % 2 === 0) strip(1.75, 0.12, white)
+        if (!q.k && (covered || Math.floor(s / 5) % 2 === 0)) strip(1.75, 0.12, white)
         strip(5.25, 0.14, white)
         if (!narrow) {
           strip(-8.75, 0.14, white)
-          if (!q.k && Math.floor(s / 5) % 2 === 0) strip(-5.25, 0.12, white)
+          if (!q.k && (covered || Math.floor(s / 5) % 2 === 0)) strip(-5.25, 0.12, white)
         }
         if (q.angle === -180) continue
+        if (covered) {
+          // 터널 내부 타일 측벽, 점검 보행로, 아치형 천장과 연속 터널등
+          for (const [dWall, dWalk, reflect] of [[6.45, 5.88, 0xff942e], [-9.95, -9.38, 0xf2f4f7]] as const) {
+            put(cube, skin.materials.concrete, at(mid, dWalk), 0.16, [0.95, 0.34, wide], 0x93979a, false)
+            put(cube, skin.materials.concrete, at(mid, dWall), 1.45, [0.36, 2.9, wide], 0xd5d7d2, false)
+            put(cube, skin.materials.concrete, at(mid, dWall), 4.05, [0.42, 2.35, wide], 0x43484f, false)
+            if (Math.floor(s / 5) % 2 === 0)
+              put(cube, lampOn, at(mid, dWall - Math.sign(dWall) * 0.2), 0.92, [0.04, 0.12, 0.55], reflect)
+          }
+          for (const [dHaunch, tilt] of [[5.1, -0.58], [-8.6, 0.58]] as const) {
+            const arch = new T.Object3D()
+            const hp = at(mid, dHaunch)
+            arch.position.set(hp.y, ground(hp) + 5.75, -hp.x)
+            arch.rotation.set(0, -hp.yaw, tilt, 'YXZ')
+            arch.scale.set(3.4, 0.36, wide)
+            arch.updateMatrix()
+            chunk(hp).add(cube, skin.materials.concrete, arch.matrix, 0x31363d, true)
+          }
+          put(cube, skin.materials.concrete, at(mid, -1.75), 6.58, [11.6, 0.42, wide], 0x282c32, true)
+          put(cube, skin.materials.grass, at(mid, -1.75), 7.15, [18.2, 0.8, wide], snow ? 0xe9eef4 : 0x62734c, true)
+          if (Math.floor(s / 5) % 2 === 0) {
+            for (const dLamp of [1.75, -5.25]) {
+              put(cube, lampOn, at(mid, dLamp), 6.32, [0.32, 0.09, 2.4], 0xffe2ad)
+              const lp = at(mid, dLamp)
+              pools.push(
+                new T.Matrix4().compose(
+                  new T.Vector3(lp.y, ground(lp) + 0.04, -lp.x),
+                  new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)),
+                  new T.Vector3(9.5, 9.5, 1),
+                ),
+              )
+            }
+          }
+          if (Math.floor(s / 5) % 8 === 4)
+            put(cube, lampOn, at(mid, 6.24), 1.45, [0.05, 0.42, 0.9], 0x3df08c)
+          continue
+        }
         // 연석과 보도
         const open = crossing(mid, 7.5)
         if (!open) {
@@ -353,7 +395,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
             strip(-11.2, 4, school ? 0xb98f7c : 0xa9a49c, 0.03, 0.2)
           }
         }
-        if (q.k || mid - q.start < 14 || q.end - mid < 14 || crossing(mid, 17)) continue
+        if (q.k || mid - q.start < 14 || q.end - mid < 14 || crossing(mid, 17) || insideTunnel(mid, 16)) continue
         const n = Math.floor((s - q.start) / 5)
         const sides = narrow ? [1] : [1, -1]
         for (const side of sides) {
@@ -425,6 +467,30 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     label(city.zone[0] - 12, 6.2, '보호 30')
     label(city.zone[1], 6.2, '최고 50')
     label(20, 6.2, '최고 50')
+    if (tunnel) {
+      for (const [endS, faceDir] of [[tunnel[0], -1], [tunnel[1], 1]] as const) {
+        const portal = at(endS, -1.75)
+        put(cube, skin.materials.concrete, portal, 7.0, [21.8, 1.55, 1.6], 0xb8bab5, true)
+        put(cube, skin.materials.concrete, portal, 7.9, [19.4, 0.45, 1.9], 0x8f9496, true)
+        for (const dSide of [8.55, -12.05]) {
+          put(cube, skin.materials.concrete, at(endS, dSide), 3.55, [4.2, 7.1, 1.7], 0xb2b5b0, true)
+          put(cube, skin.materials.plain, at(endS + faceDir * 0.88, dSide - Math.sign(dSide + 1.75) * 1.85), 1.3, [0.35, 2.2, 0.08], yellow)
+        }
+      }
+      label(tunnel[0] - 32, 6.2, '터널 전조등')
+      panel(at(tunnel[0] - 0.92, -1.75), 6.2, 1.25, 6.95, (ctx) => {
+        ctx.fillStyle = '#124634'
+        ctx.roundRect(0, 0, 512, 104, 14)
+        ctx.fill()
+        ctx.strokeStyle = '#e9f2ee'
+        ctx.lineWidth = 5
+        ctx.strokeRect(6, 6, 500, 92)
+        ctx.fillStyle = '#fff'
+        ctx.font = `bold 52px ${FONT}`
+        ctx.textAlign = 'center'
+        ctx.fillText(`한마음터널  ${tunnel[1] - tunnel[0]}m`, 256, 69)
+      })
+    }
     for (const s of [0, length]) box(at(s, 1.75), 7, 0.5, white, 0.022)
     label(length, 6.2, '종료')
     if (snow)
@@ -500,12 +566,12 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     for (const s of [0, length]) box(at(s), 3, 0.5, white, 0.023)
     label(3.2, 0, '출발', true)
     label(length - 2, 0, '종료', true)
-    label(13, 2.7, '경사 12%')
+    label(data.slope.start - 11, 2.7, '경사 12%')
     for (const s of stop) box(at(s), 3, 0.15, yellow, 0.028)
     for (const q of track.turns) label(q.start - 6, 2.7, q.k < 0 ? '↰ 좌회전' : '↱ 우회전')
-    const corner = at(track.turns[2].start)
+    const corner = at(track.crossTurn.start)
     box(offset(corner, 10, 0), 7, 32, asphalt, -0.066, 0.12)
-    box(offset(corner, 12, -10), 30, 7, asphalt, -0.066, 0.12)
+    box(offset(corner, 12, track.crossTurn.k < 0 ? -10 : 10), 30, 7, asphalt, -0.066, 0.12)
     junction(cross)
     wear(at(cross - 5), 2.4, 9, 0.13)
     box(at(bay.center, 4), 5, 5, asphalt, -0.07, 0.12)
@@ -564,7 +630,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
       ctx.textAlign = 'center'
       ctx.fillStyle = '#ffb21e'
       ctx.font = `bold 82px ${FONT}`
-      ctx.fillText('1코스  시험 중', 384, 122)
+      ctx.fillText(`${data.name ?? '1코스'}  시험 중`, 384, 122)
       ctx.fillStyle = '#5bea7a'
       ctx.font = `bold 62px ${FONT}`
       ctx.fillText('안전띠를 꼭 매세요', 384, 222)

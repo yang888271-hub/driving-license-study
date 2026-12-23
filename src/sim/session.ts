@@ -8,12 +8,13 @@ import type { Vehicle, ControlState } from './core/vehicle'
 import { roadJudge } from './judge/road'
 import type { Actor } from './traffic/city'
 import { skillJudge } from './judge/skill'
+import type { Incident } from './judge/events'
 import { marks } from './judge/events'
 import { scoreMarks } from '../lib/marks'
 import { say } from './audio/sound'
 
 export type Session = { track: Track; cfg: Config }
-export type Replay = { frames: Sample[]; phase: number; seek: number; close: () => void }
+export type Replay = { frames: Sample[]; phase: number; seek: number; events?: Incident[]; close: () => void }
 export function driver({ track, cfg }: Session, items: TestItem[], replay?: Replay, passScore = 80) {
   const section = track.sections[cfg.section]
   const exam = cfg.mode === 'exam'
@@ -28,8 +29,9 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
     retry: -1,
     delay: 0,
     warning: '',
-    // 연습에서 안전 운전을 돕는 말과 앞차까지의 거리
+    // 연습에서 안전 운전을 돕는 말, 구간별 정밀 코칭, 앞차까지의 거리
     advice: '',
+    coach: '',
     lead: Infinity,
     alarm: false,
     bumped: 0,
@@ -37,14 +39,16 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
     gone: false,
     spoken: '',
     t: 0,
+    s: 0,
     phase: replay?.phase ?? state.phase,
     top: false,
     help: !exam && cfg.help !== false,
     seek: replay?.seek ?? 0,
     playing: true,
+    rate: 1,
   }
   const course =
-    (track.route ? track.route.name + ' 노선 · ' : '') +
+    (track.route ? track.route.name + ' 노선 · ' : track.data.name ? '장내 ' + track.data.name + ' · ' : '') +
     (exam ? '실전' : '연습') +
     ' · ' +
     (section?.label ?? '전체 코스')
@@ -68,15 +72,16 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
   }
   function advance(a: Vehicle, c: ControlState, head: { left: number; right: number }) {
     if (replay) {
-      flags.seek = Math.min(flags.seek + (flags.playing ? 1 / 60 : 0), replay.frames.at(-1)!.t)
+      flags.seek = Math.min(flags.seek + (flags.playing ? flags.rate / 60 : 0), replay.frames.at(-1)!.t)
       const f = replay.frames[Math.min(replay.frames.length - 1, Math.round(flags.seek * 10))]
       Object.assign(a, f.a)
       Object.assign(c, f.c, { gaze: { ...f.c.gaze } })
       flags.t = f.t
+      flags.s = f.s
       flags.actors = f.actors ?? []
       state.s = f.s
       state.hint =
-        '다시 보기 · ' +
+        `다시 보기 (${flags.rate}×) · ` +
         f.t.toFixed(1) +
         '초 · ' +
         Math.round(c.throttle * 100) +
@@ -96,6 +101,7 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
     }
     if (road?.env.collision || state.events.slice(count).some((e) => e.itemId === 'skill_dq_accident')) flags.crash = true
     flags.t = state.t
+    flags.s = state.s
     flags.alarm = state.order === '돌발!'
     if (track.bumps?.some((u) => old < u && state.s >= u)) flags.bumped++
     flags.lead = Math.min(
@@ -110,8 +116,14 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
             ? track.city.schoolLimit
             : track.city.limit) * PACE[weather]
         : Infinity
+    const tunnel = track.city?.tunnel
     const tips: [unknown, string][] = [
+      [
+        tunnel && state.s > tunnel[0] - 45 && state.s < tunnel[1] && c.headlight === 'off',
+        '터널 구간이에요 · 전조등(하향)을 켜세요 · F',
+      ],
       [weather === 'night' && c.headlight === 'off', '전조등을 켜세요 · F'],
+      [weather === 'sunset' && c.headlight === 'off', '해 질 녘이에요 · 시인성을 위해 전조등을 켜 두세요 · F'],
       [weather === 'fog' && c.headlight === 'off', '안개에서는 하향등을 켜세요 · F'],
       [weather === 'fog' && c.headlight === 'high', '상향등은 안개에 되비쳐요 · 하향으로 바꾸세요'],
       [(weather === 'rain' || weather === 'snow') && !c.wiper, '와이퍼를 켜세요 · T'],
@@ -128,6 +140,7 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
       exam || cfg.help === false || a.v < 1 || flags.alarm || road?.env.sudden
         ? ''
         : (tips.find(([on]) => on)?.[1] ?? '')
+    flags.coach = !exam && cfg.help !== false && 'coach' in state ? (state as { coach: string }).coach : ''
     if (cfg.mode !== 'free' && ticks++ % 6 === 0) record(a, c)
     const line = exam ? state.order : state.hint
     if (cfg.voice && cfg.help !== false && line !== flags.spoken) {

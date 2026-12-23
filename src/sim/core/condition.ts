@@ -2,10 +2,17 @@ import { rng, type Config, type Track, type Weather } from './track'
 import { DRY, type Condition } from './vehicle'
 
 // 타이어가 버티는 한계(m/s²). 마른 길은 페달이 내는 힘보다 크다. 실제 차를 잰 값이 아니라 앱에서 정한 값이다.
-export const GRIP: Record<Weather, number> = { clear: DRY.grip, night: DRY.grip, fog: DRY.grip, rain: 4.8, snow: 2.9 }
+export const GRIP: Record<Weather, number> = {
+  clear: DRY.grip,
+  sunset: DRY.grip,
+  night: DRY.grip,
+  fog: DRY.grip,
+  rain: 4.8,
+  snow: 2.9,
+}
 export const ICE = 1.5
 // 날씨가 나쁠 때 줄여야 하는 속도의 비율(도로교통법 시행규칙 제19조: 젖은 길 20%, 결빙·짙은 안개 50% 감속)
-export const PACE: Record<Weather, number> = { clear: 1, night: 1, rain: 0.8, snow: 0.5, fog: 0.5 }
+export const PACE: Record<Weather, number> = { clear: 1, sunset: 1, night: 1, rain: 0.8, snow: 0.5, fog: 0.5 }
 export const icy = (cfg: Config, track: Track, s: number) =>
   cfg.weather === 'snow' && !!track.ice?.some(([from, to]) => s >= from && s <= to)
 

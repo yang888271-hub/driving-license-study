@@ -132,7 +132,9 @@ function shopFront(lit: boolean) {
 export function buildings(world: T.Scene, weather: Weather, mobile: boolean, chunk: (p: Point) => string) {
   type Bin = { p: number[]; n: number[]; uv: number[] }
   const bins = new Map<string, Bin>()
-  const night = weather === 'night'
+  const night = weather === 'night',
+    dusk = weather === 'sunset',
+    lit = night || dusk
   const made: { dispose(): void }[] = []
   function bin(key: string) {
     if (!bins.has(key)) bins.set(key, { p: [], n: [], uv: [] })
@@ -215,14 +217,14 @@ export function buildings(world: T.Scene, weather: Weather, mobile: boolean, chu
         if (name === 'roof') mats.set(name, new T.MeshLambertMaterial({ color: weather === 'snow' ? 0xf4f7fa : 0x9a9c9b }))
         else {
           const map = name === 'shop' ? shopFront(false) : facade(name as Style, false)
-          const glow = night ? (name === 'shop' ? shopFront(true) : facade(name as Style, true)) : null
+          const glow = lit ? (name === 'shop' ? shopFront(true) : facade(name as Style, true)) : null
           mats.set(
             name,
             new T.MeshLambertMaterial({
               map,
-              emissive: night ? 0xffffff : 0,
+              emissive: lit ? 0xffffff : 0,
               emissiveMap: glow,
-              emissiveIntensity: name === 'shop' ? 0.9 : 0.6,
+              emissiveIntensity: night ? (name === 'shop' ? 0.9 : 0.6) : name === 'shop' ? 0.42 : 0.24,
             }),
           )
           made.push(map)

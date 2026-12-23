@@ -85,6 +85,7 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[], world = 
     })),
     { s: map.crossing, label: '신호 없는 교차로 · 일시정지', coach: true },
     { s: map.zone[0], label: '어린이보호구역', coach: true },
+    ...(map.tunnel ? [{ s: map.tunnel[0], label: '터널 구간 · 전조등 확인', coach: true }] : []),
     ...map.lanes.map(([s, , to]) => ({ s, label: to ? '오른쪽 차로 변경' : '왼쪽 차로 변경' })),
     { s: track.length, label: '종료' },
   ].sort((a, b) => a.s - b.s)

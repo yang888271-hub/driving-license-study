@@ -62,7 +62,9 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
   map: T.Texture,
   scale: number,
   wear = 0,
+  wet = false,
 ) {
+  const isStd = material instanceof T.MeshStandardMaterial
   material.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap2 = { value: map }
     shader.vertexShader = shader.vertexShader
@@ -76,18 +78,38 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
         #endif
         vGround = (modelMatrix * groundPos).xyz;`,
       )
-    shader.fragmentShader = shader.fragmentShader
+    let frag = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nuniform sampler2D detailMap2;')
       .replace(
         '#include <map_fragment>',
         `vec2 groundUv = vGround.xz + vec2(vGround.y * 0.7);
         float near = texture2D(detailMap2, groundUv * ${scale.toFixed(3)}).r;
         float far = texture2D(detailMap2, groundUv.yx * ${(scale * 0.137).toFixed(4)}).r;
-        diffuseColor.rgb *= near * 2.0 * mix(0.72, 1.28, far);
+        float puddle = ${wet ? 'smoothstep(0.53, 0.66, far * 0.68 + near * 0.34)' : '0.0'};
+        diffuseColor.rgb *= near * 2.0 * mix(0.72, 1.28, far) * mix(1.0, 0.74, puddle);
         ${wear ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1), smoothstep(${(1 - wear).toFixed(2)}, 1.0, near * 0.7 + far * 0.62));` : ''}`,
       )
+    if (isStd) {
+      frag = frag
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          roughnessFactor = ${
+            wet
+              ? 'mix(clamp(roughnessFactor * mix(0.8, 1.35, near), 0.16, 0.68), 0.055, puddle)'
+              : 'clamp(roughnessFactor * mix(0.84, 1.12, near), 0.18, 1.0)'
+          };`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          float micro = (near - 0.5) * (1.0 - puddle * 0.85);
+          normal = normalize(normal + vec3(dFdx(micro), dFdy(micro), 0.0) * 1.45);`,
+        )
+    }
+    shader.fragmentShader = frag
   }
-  material.customProgramCacheKey = () => `ground-${scale}-${wear}`
+  material.customProgramCacheKey = () => `ground-${scale}-${wear}-${wet}-${isStd}`
   return material
 }
 export type Surface = 'asphalt' | 'grass' | 'concrete' | 'paving' | 'paint' | 'plain'
@@ -106,22 +128,25 @@ export function surfaces(weather: Weather) {
   const materials: Record<Surface, T.Material> = {
     asphalt: ground(
       new T.MeshStandardMaterial({
-        roughness: wet ? 0.24 : 0.93,
-        metalness: wet ? 0.12 : 0,
-        color: wet ? 0x7d8288 : 0xffffff,
-        envMapIntensity: wet ? 1.5 : 0.4,
+        roughness: wet ? 0.28 : 0.88,
+        metalness: wet ? 0.14 : 0.02,
+        color: wet ? 0x767c84 : 0xffffff,
+        envMapIntensity: wet ? 1.75 : 0.52,
       }),
       maps.asphalt,
       0.42,
+      0,
+      wet,
     ),
-    grass: ground(new T.MeshLambertMaterial({ color: wet ? 0xb0b8a8 : 0xffffff }), maps.grass, 0.31),
+    grass: ground(new T.MeshLambertMaterial({ color: wet ? 0xaab4a2 : 0xffffff }), maps.grass, 0.31),
     concrete: ground(new T.MeshLambertMaterial(), maps.concrete, 0.36),
-    paving: ground(new T.MeshLambertMaterial({ color: wet ? 0xa5a9ad : 0xffffff }), maps.paving, 0.26),
+    paving: ground(new T.MeshLambertMaterial({ color: wet ? 0x9ea3a8 : 0xffffff }), maps.paving, 0.26),
     paint: ground(
-      new T.MeshStandardMaterial({ roughness: wet ? 0.3 : 0.75, envMapIntensity: 0.4 }),
+      new T.MeshStandardMaterial({ roughness: wet ? 0.24 : 0.68, envMapIntensity: wet ? 0.95 : 0.48 }),
       maps.asphalt,
       0.42,
       0.16,
+      wet,
     ),
     plain: new T.MeshLambertMaterial(),
   }

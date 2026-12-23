@@ -42,40 +42,54 @@ function Dial({ max, step, red, unit, name, small }: { max: number; step: number
   const marks = Array.from({ length: (max / step) * 2 + 1 }, (_, i) => (i * step) / 2)
   return (
     <svg className={'dial ' + name} viewBox="0 0 120 120" aria-hidden="true">
-      <circle cx="60" cy="60" r="57" fill="#0a0d11" stroke="#5e666e" strokeWidth="1.5" />
-      <circle cx="60" cy="60" r="53" fill="none" stroke="#1d242c" strokeWidth="5" />
+      <defs>
+        <radialGradient id={'face-' + name} cx="50%" cy="38%" r="65%">
+          <stop offset="0%" stopColor="#161d26" />
+          <stop offset="72%" stopColor="#0a0e13" />
+          <stop offset="100%" stopColor="#05070a" />
+        </radialGradient>
+        <linearGradient id={'bezel-' + name} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#9aa4ae" />
+          <stop offset="45%" stopColor="#454d56" />
+          <stop offset="100%" stopColor="#1d2228" />
+        </linearGradient>
+      </defs>
+      <circle cx="60" cy="60" r="57.5" fill={`url(#face-${name})`} stroke={`url(#bezel-${name})`} strokeWidth="2.4" />
+      <circle cx="60" cy="60" r="53" fill="none" stroke="#1b232d" strokeWidth="4.5" />
       {marks.map((v, i) => {
         const [x, y] = at(v, 52),
-          [p, q] = at(v, i % 2 ? 48 : 44),
-          [m, n] = at(v, 34)
-        const color = red !== undefined && v >= red ? '#ff5b4d' : '#dfe6ec'
+          [p, q] = at(v, i % 2 ? 47.5 : 43.5),
+          [m, n] = at(v, 33.5)
+        const color = red !== undefined && v >= red ? '#ff5b4d' : i % 2 ? '#8f9ca8' : '#eef3f8'
         return (
           <g key={v}>
-            <path d={`M${x} ${y}L${p} ${q}`} stroke={color} strokeWidth={i % 2 ? 1 : 2} />
+            <path d={`M${x} ${y}L${p} ${q}`} stroke={color} strokeWidth={i % 2 ? 1.1 : 2.1} strokeLinecap="round" />
             {i % 2 === 0 && (
-              <text x={m} y={n + 3.6} fill={color} fontSize="10.5" textAnchor="middle">
+              <text x={m} y={n + 3.6} fill={color} fontSize="10.5" fontWeight="700" textAnchor="middle">
                 {v}
               </text>
             )}
           </g>
         )
       })}
-      <text x="60" y="81" fill="#93a0ab" fontSize="8.5" textAnchor="middle">
+      <text x="60" y="81" fill="#9fb0bf" fontSize="8.5" letterSpacing=".4" textAnchor="middle">
         {unit}
       </text>
       {/* 연료(E~F)와 냉각수 온도(C~H) */}
-      <path d="M44 98 H76" stroke="#5d6871" strokeWidth="2.5" />
-      <path d={small[0] === 'fuel' ? 'M44 98 H48' : 'M71 98 H76'} stroke="#ff5b4d" strokeWidth="2.5" />
-      <path data-field={small[0]} d="M44 93 V103" stroke="#fff" strokeWidth="2.6" />
+      <path d="M44 98 H76" stroke="#4c5762" strokeWidth="2.6" strokeLinecap="round" />
+      <path d={small[0] === 'fuel' ? 'M44 98 H49' : 'M71 98 H76'} stroke="#ff5b4d" strokeWidth="2.6" strokeLinecap="round" />
+      <path data-field={small[0]} d="M44 93 V103" stroke="#f5f9fc" strokeWidth="2.6" strokeLinecap="round" />
       {[38, 82].map((x, i) => (
-        <text key={x} x={x} y="101.5" fill="#dfe6ec" fontSize="9" textAnchor="middle">
+        <text key={x} x={x} y="101.5" fill="#d7e1ea" fontSize="8.8" textAnchor="middle">
           {small[i + 1]}
         </text>
       ))}
       <g data-field={name} className="needle">
-        <path d="M58.6 68 L59.4 13 H60.6 L61.4 68Z" fill="#ff6a3d" />
+        <path d="M58.4 69 L59.4 12 H60.6 L61.6 69Z" fill="#ff683b" />
+        <path d="M59.6 66 L59.8 15 H60.2 L60.4 66Z" fill="#ffd2bf" opacity=".75" />
       </g>
-      <circle cx="60" cy="60" r="6.5" fill="#2b3138" stroke="#596068" />
+      <circle cx="60" cy="60" r="7.2" fill="#232930" stroke="#707983" strokeWidth="1.2" />
+      <circle cx="60" cy="60" r="2.6" fill="#505862" />
     </svg>
   )
 }

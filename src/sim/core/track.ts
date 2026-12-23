@@ -1,8 +1,8 @@
 import type spec from '../../../public/data/sim/skill_course_01.json'
 import type { License, TestKind } from '../../lib/types'
-export type Layout = typeof spec
+export type Layout = typeof spec & { crossTurn?: number }
 export type Point = { x: number; y: number; yaw: number }
-export type Weather = 'clear' | 'rain' | 'snow' | 'fog' | 'night'
+export type Weather = 'clear' | 'sunset' | 'rain' | 'snow' | 'fog' | 'night'
 export type Config = {
   weather?: Weather
   // 옆바람, 짐 가득, 타이어 공기압 부족, 갑자기 나오는 보행자
@@ -112,13 +112,23 @@ export function skillTrack(data: Layout) {
     down = ramp(h.down)
   const top = h.start + up.len,
     bottom = top + h.crest + down.len
-  const height = (x: number, _y: number) => (x < top ? up.value(x - h.start) : down.value(bottom - x))
-  const cross = shape.turns[2].start - 4
+  const slopeLeg = shape.parts.find((q) => !q.k && q.start <= h.start && q.end >= bottom) ?? shape.parts[0]
+  const height = (x: number, y: number) => {
+    const dx = x - slopeLeg.base.x,
+      dy = y - slopeLeg.base.y,
+      cos = Math.cos(slopeLeg.base.yaw),
+      sin = Math.sin(slopeLeg.base.yaw)
+    if (Math.abs(dy * cos - dx * sin) > 12) return 0
+    const u = slopeLeg.start + dx * cos + dy * sin
+    return u < top ? up.value(u - h.start) : down.value(bottom - u)
+  }
+  const crossTurn = shape.turns[data.crossTurn ?? 2] ?? shape.turns.at(-1)!
+  const cross = crossTurn.start - 4
   // 차체가 부딪힐 수 있는 표지 기둥, 신호등 기둥, 주차 구역의 고깔
   const bay = data.parking,
     pole = (s: number, name = '표지판', d = 2.7, r = 0.04): Post => ({ s, d, r, name })
   const posts: Post[] = [
-    ...[13, ...shape.turns.map((q) => q.start - 6), bay.center - 7].map((s) => pole(s)),
+    ...[h.start - 11, ...shape.turns.map((q) => q.start - 6), bay.center - 7].map((s) => pole(s)),
     ...[...data.accel.map((s) => s - 10), shape.length].map((s) => pole(s)),
     pole(cross + 6, '신호등 기둥', 2.3, 0.1),
     ...[-1, 1].flatMap((side) => [0, 1, 2, 3].map((i) => pole(bay.center + side * 2.15, '고깔', 3.6 + i, 0.17))),
@@ -133,6 +143,7 @@ export function skillTrack(data: Layout) {
     height,
     data,
     cross,
+    crossTurn,
     stop: [h.start + 1, top - up.x - 1],
     bottom,
     posts,
@@ -194,6 +205,7 @@ export function roadTrack(data: Layout, map: typeof import('../../../public/data
     ...city.events.map((s) => [s, 115]),
     ...city.lanes.map(([from, by]) => [(from + by) / 2, (by - from) / 2 + 45]),
     ...[...city.shelters, ...bumps].map((s) => [s, 25]),
+    ...(city.tunnel ? [[(city.tunnel[0] + city.tunnel[1]) / 2, (city.tunnel[1] - city.tunnel[0]) / 2 + 30]] : []),
   ]
   const free = shape.parts
     .filter((q) => !q.k)
@@ -227,4 +239,10 @@ export function roadTrack(data: Layout, map: typeof import('../../../public/data
       end: +end,
     })),
   }
+}
+/** 터널 안으로 얼마나 들어왔는지 0~1 비율로 돌려준다. */
+export function tunnelDepth(track: Track, s: number) {
+  const t = track.city?.tunnel
+  if (!t || s < t[0] - 8 || s > t[1] + 8) return 0
+  return Math.max(0, Math.min(1, (s - (t[0] - 8)) / 22, (t[1] + 8 - s) / 22))
 }

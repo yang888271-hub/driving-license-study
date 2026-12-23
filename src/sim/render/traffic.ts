@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Point, Track, Weather } from '../core/track'
+import { tunnelDepth, type Point, type Track, type Weather } from '../core/track'
 import type { Actor, Look } from '../traffic/city'
 import { models } from './models'
 
@@ -115,7 +115,7 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather, mobi
           flash = Math.floor(t * 4) % 2
         if (a.braking)
           for (const side of half ? [-1, 1] : [0]) glow(side * half, 0.74, length / 2 + 0.05, 0.32, 0.14, 0xff2a1c)
-        if (weather !== 'clear')
+        if (weather !== 'clear' || tunnelDepth(track, a.s) > 0.15)
           for (const side of half ? [-1, 1] : [0]) {
             glow(side * half, 0.7, -length / 2 - 0.05, 0.26, 0.13, 0xfff6dc)
             if (!a.braking) glow(side * half, 0.74, length / 2 + 0.05, 0.3, 0.12, 0x9c1712)

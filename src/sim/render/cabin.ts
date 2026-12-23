@@ -6,10 +6,11 @@ export function cabin(sedan: boolean, examiner: boolean, glass: Record<'left' | 
   const root = new T.Group()
   const mat = (color: number, roughness = 0.85) =>
     new T.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.35 })
-  const dark = mat(0x33363a),
-    trim = mat(0x55585b),
-    light = new T.MeshStandardMaterial({ color: 0x70726f, roughness: 0.95, envMapIntensity: 0.4 }),
-    seat = mat(0x3b3f45),
+  const dark = mat(0x2a2d32),
+    trim = mat(0x52565c),
+    silver = mat(0x9aa2ab, 0.45),
+    light = new T.MeshStandardMaterial({ color: 0x747774, roughness: 0.94, envMapIntensity: 0.4 }),
+    seat = mat(0x363a40),
     skin = new T.MeshLambertMaterial({ color: 0xd8a884 }),
     vest = new T.MeshLambertMaterial({ color: 0x2f4d74 }),
     cap = new T.MeshLambertMaterial({ color: 0x1e2c40 })
@@ -39,17 +40,42 @@ export function cabin(sedan: boolean, examiner: boolean, glass: Record<'left' | 
   for (const [x, side] of [[L, -1], [R, 1]] as const) {
     add(new T.BoxGeometry(0.09, 0.5, 1.35), dark, x + side * 0.03, -0.62, -0.1)
     add(new T.BoxGeometry(0.13, 0.045, 1.35), trim, x, -0.36, -0.1)
+    // 도어 팔걸이, 창문 스위치 패널, 실내 도어 핸들
+    add(new T.BoxGeometry(0.085, 0.055, 0.62), trim, x - side * 0.02, -0.53, -0.05)
+    add(new T.BoxGeometry(0.045, 0.015, 0.16), silver, x - side * 0.025, -0.498, -0.22)
+    add(new T.BoxGeometry(0.025, 0.035, 0.11), silver, x - side * 0.03, -0.42, -0.34)
     add(new T.BoxGeometry(0.08, 1.1, 0.14), light, x, 0, 0.56)
     add(new T.BoxGeometry(0.05, 0.05, 1.1), light, x + side * 0.01, 0.42, 0.03)
-    // 거울 몸체
+    // 거울 지지대와 몸체
+    add(new T.BoxGeometry(0.18, 0.045, 0.05), dark, x + side * 0.1, -0.25, -0.86, 0, -side * 0.2)
     const mirror = new T.MeshBasicMaterial({ map: glass[side < 0 ? 'left' : 'right'] })
-    add(new T.BoxGeometry(0.27, 0.19, 0.07), dark, x + side * 0.22, -0.2, -0.86, 0, -side * 0.4)
-    add(new T.PlaneGeometry(0.24, 0.155), mirror, x + side * 0.206, -0.2, -0.823, 0, -side * 0.4)
+    add(new T.BoxGeometry(0.28, 0.2, 0.075), dark, x + side * 0.22, -0.2, -0.86, 0, -side * 0.4)
+    add(new T.BoxGeometry(0.26, 0.175, 0.02), trim, x + side * 0.212, -0.2, -0.832, 0, -side * 0.4)
+    add(new T.PlaneGeometry(0.24, 0.155), mirror, x + side * 0.206, -0.2, -0.821, 0, -side * 0.4)
   }
-  // 대시보드 윗면과 송풍구
-  add(new T.BoxGeometry(1.86, 0.1, 0.5), dark, 0.42, -0.4, -0.86, 0.1)
-  add(new T.BoxGeometry(1.86, 0.3, 0.1), dark, 0.42, -0.55, -0.62)
-  for (const x of [0.2, 0.62]) add(new T.BoxGeometry(0.24, 0.02, 0.05), trim, x, -0.34, -0.72, 0.1)
+  // 선바이저, 룸미러 지지대, 실내등 콘솔
+  for (const x of [0.02, 0.84]) {
+    add(new T.BoxGeometry(0.46, 0.018, 0.17), light, x, 0.43, -0.53, 0.14)
+    add(new T.BoxGeometry(0.04, 0.025, 0.04), silver, x - 0.18, 0.445, -0.47)
+  }
+  add(new T.BoxGeometry(0.18, 0.026, 0.14), trim, 0.42, 0.45, -0.42)
+  add(new T.BoxGeometry(0.03, 0.11, 0.03), dark, 0.42, 0.39, -0.56, -0.25)
+  // 대시보드 윗면, 계기판 후드, 센터페시아, 송풍구
+  add(new T.BoxGeometry(1.86, 0.1, 0.52), dark, 0.42, -0.4, -0.86, 0.1)
+  add(new T.BoxGeometry(1.86, 0.32, 0.11), dark, 0.42, -0.55, -0.62)
+  add(new T.BoxGeometry(0.48, 0.045, 0.24), trim, 0.0, -0.33, -0.74, 0.08)
+  add(new T.BoxGeometry(0.36, 0.22, 0.06), trim, 0.44, -0.48, -0.64, -0.12)
+  add(new T.PlaneGeometry(0.28, 0.14), new T.MeshBasicMaterial({ color: 0x162638 }), 0.44, -0.46, -0.608, -0.12)
+  for (const x of [-0.42, 0.24, 0.64, 1.16]) {
+    add(new T.BoxGeometry(0.17, 0.055, 0.04), trim, x, -0.43, -0.65, 0.05)
+    add(new T.BoxGeometry(0.15, 0.01, 0.045), silver, x, -0.43, -0.646, 0.05)
+  }
+  // 센터 콘솔과 기어 레버·주차브레이크
+  add(new T.BoxGeometry(0.26, 0.28, 0.86), dark, 0.44, -0.84, 0.04)
+  add(new T.BoxGeometry(0.14, 0.04, 0.16), trim, 0.44, -0.69, -0.16)
+  add(new T.CylinderGeometry(0.012, 0.016, 0.18, 10), silver, 0.44, -0.6, -0.16, -0.14)
+  add(new T.SphereGeometry(0.034, 14, 12), dark, 0.44, -0.51, -0.175)
+  add(new T.BoxGeometry(0.032, 0.036, 0.22), dark, 0.36, -0.67, 0.08, 0.26)
   if (sedan) {
     const hood = add(new T.BoxGeometry(1.62, 0.06, 1.1), new T.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.3, metalness: 0.2 }), 0.42, -0.62, -1.75, -0.07)
     hood.receiveShadow = true
@@ -80,21 +106,23 @@ export function cabin(sedan: boolean, examiner: boolean, glass: Record<'left' | 
     add(new T.BoxGeometry(0.26, 0.18, 0.015), dark, 0.92, -0.66, 0.06, -0.8)
     add(new T.PlaneGeometry(0.235, 0.155), new T.MeshBasicMaterial({ color: 0xb8d8ec }), 0.92, -0.655, 0.068, -0.8)
   }
-  // 색만 다른 부품은 한 덩어리로 합쳐 한 번에 그린다.
-  const solid = new Set<T.Material>([dark, trim, light, seat, skin, vest, cap]),
+  // 색만 다른 부품은 한 덩어리로 합쳐 한 번에 그린다. 바닥 쪽은 자연스럽게 어둡게 눌러 입체감을 살린다.
+  const solid = new Set<T.Material>([dark, trim, silver, light, seat, skin, vest, cap]),
     parts: T.BufferGeometry[] = []
   for (const m of [...root.children] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]) {
     if (!solid.has(m.material)) continue
     m.updateMatrix()
     const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix),
-      { r, g: green, b } = m.material.color
-    g.setAttribute(
-      'color',
-      new T.Float32BufferAttribute(
-        Array.from({ length: g.attributes.position.count }, () => [r, green, b]).flat(),
-        3,
-      ),
-    )
+      { r, g: green, b } = m.material.color,
+      pos = g.attributes.position,
+      cols = new Float32Array(pos.count * 3)
+    for (let i = 0; i < pos.count; i++) {
+      const ao = T.MathUtils.clamp(0.96 + pos.getY(i) * 0.22, 0.68, 1.05)
+      cols[i * 3] = Math.min(1, r * ao)
+      cols[i * 3 + 1] = Math.min(1, green * ao)
+      cols[i * 3 + 2] = Math.min(1, b * ao)
+    }
+    g.setAttribute('color', new T.BufferAttribute(cols, 3))
     parts.push(g)
     m.geometry.dispose()
     root.remove(m)
