@@ -48,7 +48,7 @@ export default function Settings() {
         <div className="flex items-center justify-between pb-4"><p className="tabular-nums font-semibold">모두 {count}문항, {total}점</p><button className="btn" onClick={() => patchSettings({ pointsPerType: REAL_SLOTS })}>처음 값으로</button></div>
       </details>
       <section className="card">
-        <h2 className="h2">기록 백업</h2><p className="text-sm text-sub">기록은 이 기기의 브라우저에만 있어요. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 내보내 두세요.</p>
+        <h2 className="h2">기록 백업</h2><p className="text-sm text-sub">기록은 이 기기의 브라우저에만 있어요. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 내보내 두세요. 시뮬레이션 점수와 감점 내역은 백업에 포함되며, 다시 보기는 제외됩니다.</p>
         <div className="flex flex-wrap gap-2 mt-3"><button className="btn btn-main" onClick={downloadBackup}>내보내기</button><button className="btn" onClick={() => file.current?.click()}>가져오기</button><button className="btn btn-danger ml-auto" onClick={() => setAsk(true)}>기록 초기화</button></div>
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={e => onFile(e.target.files?.[0])} aria-label="기록 파일" />
         {msg && <p role="status" className={`mt-3 font-semibold ${msg.ok ? 'text-green' : 'text-red'}`}>{msg.text}</p>}

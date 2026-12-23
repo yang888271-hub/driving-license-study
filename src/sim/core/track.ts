@@ -1,0 +1,156 @@
+import type spec from '../../../public/data/sim/skill_course_01.json'
+import type { License, TestKind } from '../../lib/types'
+export type Layout = typeof spec
+export type Point = { x: number; y: number; yaw: number }
+export type Config = {
+  help?: boolean
+  test: TestKind
+  mode: 'exam' | 'practice' | 'free'
+  license: License
+  seed: number
+  section: number
+  route: number
+  voice: boolean
+  inspection: number
+}
+export function rng(seed: number) {
+  return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+}
+export function offset(p: Point, forward: number, right: number) {
+  return {
+    x: p.x + forward * Math.cos(p.yaw) - right * Math.sin(p.yaw),
+    y: p.y + forward * Math.sin(p.yaw) + right * Math.cos(p.yaw),
+    yaw: p.yaw,
+  }
+}
+export function path(legs: number[][], origin = { x: 0, y: 0, yaw: 0 }) {
+  let p = origin,
+    length = 0
+  const parts = legs.map(([size, angle]) => {
+    const k = Math.sign(angle) / size,
+      start = length,
+      base = p
+    length += angle ? ((Math.abs(angle) * Math.PI) / 180) * size : size
+    const at = (s: number, d = 0) => {
+      const delta = (s - start) * k
+      const center = k
+        ? offset(base, Math.sin(delta) / k, (1 - Math.cos(delta)) / k)
+        : offset(base, s - start, 0)
+      center.yaw += delta
+      return offset(center, 0, d)
+    }
+    p = at(length)
+    return { base, k, start, end: length, at, angle }
+  })
+  const at = (s: number, d = 0) => (parts.find((q) => q.end >= s) ?? parts.at(-1)!).at(s, d)
+  function locate(point: { x: number; y: number }, near: number) {
+    let best = Infinity,
+      s = near,
+      d = 0
+    for (const q of parts) {
+      if (q.end < near - 18 || q.start > near + 18) continue
+      const dx = point.x - q.base.x,
+        dy = point.y - q.base.y
+      const x = dx * Math.cos(q.base.yaw) + dy * Math.sin(q.base.yaw),
+        y = dy * Math.cos(q.base.yaw) - dx * Math.sin(q.base.yaw)
+      const delta = q.k ? Math.atan2(x * q.k, 1 - y * q.k) / q.k : x
+      const u = Math.max(
+        q.start === 0 ? -50 : q.start,
+        Math.min(q.end === length ? length + 50 : q.end, q.start + delta),
+      )
+      const pos = q.at(u),
+        a = point.x - pos.x,
+        b = point.y - pos.y
+      const dist = a * a + b * b
+      if (dist < best) {
+        best = dist
+        s = u
+        d = b * Math.cos(pos.yaw) - a * Math.sin(pos.yaw)
+      }
+    }
+    return { s, d, error: Math.sqrt(best) }
+  }
+  return { parts, length, at, locate, turns: parts.filter((q) => q.k) }
+}
+export function skillTrack(data: Layout) {
+  const shape = path(data.legs)
+  const h = data.slope
+  // 원호의 수평 투영 길이와 접선 높이를 사용한다.
+  function ramp(grade: number) {
+    const angle = Math.atan(grade),
+      x = h.radius * Math.sin(angle),
+      z = h.radius * (1 - Math.cos(angle))
+    const len = 2 * x + (h.height - 2 * z) / grade
+    const arc = (u: number) => h.radius - Math.sqrt(h.radius ** 2 - u ** 2)
+    return {
+      len,
+      x,
+      value: (u: number) =>
+        u <= 0
+          ? 0
+          : u < x
+            ? arc(u)
+            : u < len - x
+              ? z + (u - x) * grade
+              : u < len
+                ? h.height - arc(len - u)
+                : h.height,
+    }
+  }
+  const up = ramp(h.up),
+    down = ramp(h.down)
+  const top = h.start + up.len,
+    bottom = top + h.crest + down.len
+  const height = (x: number, _y: number) => (x < top ? up.value(x - h.start) : down.value(bottom - x))
+  const cross = shape.turns[2].start - 4
+  const sections = data.sections.map(([label, start, end]) => ({
+    label: String(label),
+    start: +start,
+    end: +end || shape.length,
+  }))
+  return {
+    ...shape,
+    height,
+    data,
+    cross,
+    stop: [h.start + 1, top - up.x - 1],
+    bottom,
+    sections,
+    limit: (shape.length * 3.6) / 15 + 460,
+  }
+}
+export type Track = ReturnType<typeof skillTrack> & { city?: City; route?: Route }
+export function signal(t: number, phase: number, period = 32) {
+  return (t + phase) % period < 15
+}
+export function inBay(track: Track, s: number, d: number) {
+  const bay = track.data.parking
+  const edge = bay.aisle / 2
+  if (d <= edge) return d >= -edge
+  const r = bay.radius
+  const flare = d < edge + r ? r - Math.sqrt(r * r - (edge + r - d) ** 2) : 0
+  return Math.abs(s - bay.center) <= bay.width / 2 + flare && d <= edge + bay.length
+}
+
+export type City = typeof import('../../../public/data/sim/road_map.json')
+export type Route = (typeof import('../../../public/data/sim/road_routes.json'))[number]
+export function roadTrack(data: Layout, city: City, route: Route): Track {
+  const legs = city.legs.map((q) => [...q])
+  legs[4][0] += route.branchOffset
+  legs[5][1] = route.turn
+  legs[6][0] -= route.branchOffset
+  legs.at(-1)![0] += route.extension
+  const shape = path(legs, { x: route.origin[0], y: route.origin[1], yaw: (route.heading * Math.PI) / 180 })
+  return {
+    ...skillTrack(data),
+    ...shape,
+    city,
+    route,
+    height: () => 0,
+    sections: city.practice.map(([label, start, end]) => ({
+      label: String(label),
+      start: +start,
+      end: +end,
+    })),
+  }
+}

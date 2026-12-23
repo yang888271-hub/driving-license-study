@@ -1,0 +1,484 @@
+import { useEffect, useRef, useState } from 'react'
+import { driver, type Session, type Replay } from '../session'
+import { sound } from '../audio/sound'
+import { go } from '../../ui/router'
+import { Pause } from 'lucide-react'
+import { LICENSE } from '../../lib/exam'
+import { Cockpit } from './Cockpit'
+import { Options, defaults, fullscreen } from './Options'
+import { readPad, loadPad } from '../input/gamepad'
+import { tiltSensor } from '../input/tilt'
+import { pointers } from '../input/pointer'
+import { tutorial, instruction } from '../core/tutorial'
+import { selectors, type Mirror } from '../core/vehicle'
+import { useData } from '../../ui/data'
+import { hill, step, vehicle } from '../core/vehicle'
+import { fixedLoop } from '../core/loop'
+import { keyboard } from '../input/keyboard'
+import { scene } from '../render/scene'
+import './drive.css'
+
+export default function DevDrive({ session, replay }: { session?: Session; replay?: Replay }) {
+  const { settings, criteria } = useData()
+  const [license, setLicense] = useState(session?.cfg.license ?? settings.licenseType)
+  const [top, overhead] = useState(false)
+  const [playing, play] = useState(true)
+  const scrub = useRef<HTMLInputElement>(null)
+  const seekTo = useRef((_: number) => {})
+  const toggles = useRef({ top, playing })
+  toggles.current = { top, playing }
+  const [failed, fail] = useState(false)
+  const [paused, pause] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const togglePause = useRef(() => {})
+  const reset = useRef((_: number, _teach?: boolean) => {})
+  const action = useRef((_: string) => {})
+  const [prefs, setPrefs] = useState(defaults)
+  const config = useRef(prefs)
+  const sensor = useRef<ReturnType<typeof tiltSensor> | null>(null)
+  useEffect(() => {
+    if (!prefs.tilt || !root.current) return
+    sensor.current = tiltSensor(root.current)
+    return () => {
+      sensor.current?.dispose()
+      sensor.current = null
+    }
+  }, [prefs.tilt])
+  const [zoom, setZoom] = useState<Mirror | null>(null)
+  const [portrait, setPortrait] = useState(() => matchMedia('(orientation: portrait)').matches)
+  const [rotate, setRotate] = useState(false)
+  const [lesson, teach] = useState(() => {
+    try {
+      return !replay && !localStorage.getItem('sim.learned')
+    } catch {
+      return true
+    }
+  })
+  const [intro, setIntro] = useState(lesson)
+  const lessonActive = useRef(lesson)
+  function finish() {
+    lessonActive.current = false
+    teach(false)
+    try {
+      localStorage.setItem('sim.learned', '1')
+    } catch {
+      /* storage blocked */
+    }
+  }
+  useEffect(() => {
+    const media = matchMedia('(orientation: portrait)')
+    const change = () => {
+      setPortrait(media.matches)
+      setRotate(false)
+    }
+    media.addEventListener('change', change)
+    return () => {
+      media.removeEventListener('change', change)
+      screen.orientation?.unlock?.()
+    }
+  }, [])
+  const manual = LICENSE[license].manual
+  useEffect(() => {
+    if (failed) return
+    const host = root.current!
+    const canvas = host.querySelector('canvas')!
+    let run =
+      session && (!intro || replay) ? driver(session, criteria[session.cfg.test].items, replay) : undefined
+    const pad = loadPad()
+    const audioEngine = sound()
+    const enable = () => {
+      if (session?.cfg.voice && !replay) audioEngine.enable()
+    }
+    const view = scene(canvas, run ? session?.track : undefined)
+    if (!view) {
+      fail(true)
+      return
+    }
+    const field = (key: string) => host.querySelector<HTMLElement>('[data-field="' + key + '"]')!
+    const speed = field('speed'),
+      rpm = field('rpm'),
+      gear = field('gear'),
+      status = field('status')
+    const hint = field('hint'),
+      grade = field('grade'),
+      steer = field('steer')
+    const pedals = host.querySelectorAll<HTMLElement>('.pedal')
+    const wheel = field('wheel'),
+      tach = field('tach'),
+      checks = field('checks')
+    const left = field('left'),
+      right = field('right'),
+      hazard = field('hazard')
+    const mirrors = host.querySelectorAll<HTMLElement>('.mirror')
+    let guide = tutorial(),
+      ticks = 0,
+      complete = 0
+    let a = vehicle(license),
+      keys = keyboard(manual)
+    run?.reset(a)
+    seekTo.current = (t) => {
+      if (run) run.flags.seek = t
+    }
+    let audio: AudioContext | undefined
+    let frame = 0,
+      last = performance.now(),
+      warning = '',
+      until = 0,
+      stopped = false,
+      lost = false
+    const touch = pointers(
+      host,
+      () => keys,
+      (side) => setZoom((old) => (old === side ? null : side)),
+      () => !stopped,
+    )
+    function clearInput() {
+      touch.clear()
+      keys.clear()
+    }
+    window.addEventListener('orientationchange', clearInput)
+    function stop(on: boolean) {
+      stopped = on || lost
+      pause(stopped)
+      clearInput()
+      host.classList.remove('wiping')
+      last = performance.now()
+    }
+    togglePause.current = () => {
+      if (run?.exam && !replay && !stopped) {
+        if (run.flags.paused) {
+          warning = '일시정지를 이미 사용했습니다'
+          until = performance.now() + 1500
+          return
+        }
+        run.flags.paused = true
+      }
+      stop(!stopped)
+    }
+    reset.current = (x, learn = false) => {
+      guide = tutorial()
+      ticks = complete = 0
+      lessonActive.current = learn
+      teach(learn)
+      setZoom(null)
+      keys = keyboard(manual)
+      a = vehicle(license, x)
+      until = 0
+      stop(false)
+    }
+    function down(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLSelectElement) return
+      if (!stopped && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault()
+      if (e.repeat) return
+      if (e.code === 'Escape') {
+        togglePause.current()
+        return
+      }
+      if (stopped || host.classList.contains('upright') || replay) return
+      command(e.code)
+    }
+    action.current = (code) => {
+      if (!stopped) {
+        command(code)
+        keys.release(code)
+      }
+    }
+    function command(code: string) {
+      const selection = selectors.find((s) => code === 'select' + s)
+      if (!manual && selection) keys.c.selector = selection
+      if (code === 'KeyO') keys.c.doorClosed = !keys.c.doorClosed
+      if (code === 'KeyI' && keys.c.ignition === 'on' && a.rpm && session?.track.city && a.v > 0.1) {
+        keys.c.ignition = 'start'
+        return
+      }
+      if (keys.press(code, a) === 'grind') {
+        navigator.vibrate?.(50)
+        warning = '변속 실패 · 클러치를 끝까지 밟으세요'
+        until = performance.now() + 1700
+        if (window.AudioContext && session?.cfg.voice !== false) {
+          audio ??= new AudioContext()
+          const osc = audio.createOscillator(),
+            gain = audio.createGain()
+          osc.type = 'sawtooth'
+          osc.frequency.value = 103
+          gain.gain.value = 0.045
+          osc.connect(gain).connect(audio.destination)
+          osc.start()
+          osc.stop(audio.currentTime + 0.18)
+        }
+      }
+    }
+    const up = (e: KeyboardEvent) => keys.release(e.code)
+    const blur = () => stop(true)
+    const hide = () => {
+      if (document.hidden) blur()
+    }
+    const loss = (e: Event) => {
+      e.preventDefault()
+      lost = true
+      blur()
+    }
+    const restore = () => {
+      lost = false
+      stop(true)
+    }
+    const advance = fixedLoop(() => {
+      keys.update(a.v)
+      const c = keys.c
+      const tilt = sensor.current?.get()
+      if (tilt !== undefined && !keys.drag.wheel) c.steer = tilt
+      if (!replay) readPad(pad, c, manual)
+      if (run?.flags.retry !== undefined && run.flags.retry >= 0 && session) {
+        if (--run.flags.delay <= 0) {
+          const cfg = { ...session.cfg, section: run.flags.retry }
+          run = driver({ track: session.track, cfg }, criteria[cfg.test].items)
+          ticks = 0
+          host.classList.remove('crash')
+          a = vehicle(license)
+          clearInput()
+          keys = keyboard(manual)
+          run.reset(a)
+        }
+        return
+      }
+      if (!replay && !run?.flags.ended) step(a, c, run ? session!.track.height : hill)
+      if (run) {
+        run.flags.playing = toggles.current.playing
+        run.advance(a, c, keys.checks.head)
+        host.classList.toggle('crash', run.flags.crash)
+      }
+      ticks++
+      if (lessonActive.current) {
+        guide.advance(a, c)
+        if (guide.stage === 6 && ++complete >= 120) finish()
+      }
+      if (c.ignition === 'start') {
+        c.ignition = 'on'
+        if (!a.rpm) {
+          warning = manual ? '클러치를 밟고 I로 다시 시동을 거세요' : 'P 또는 N에서 I로 시동을 거세요'
+          until = performance.now() + 1800
+        }
+      }
+    })
+    let preview = 3,
+      previous = config.current
+    function loop(now: number) {
+      frame = requestAnimationFrame(loop)
+      if (previous !== config.current) {
+        previous = config.current
+        preview = 3
+      }
+      if (intro && session && !lessonActive.current) {
+        setIntro(false)
+        return
+      }
+      if (run) run.flags.top = toggles.current.top
+      if (stopped || host.classList.contains('upright')) {
+        audioEngine.engine(0)
+        last = now
+        if (!lost && preview > 0) {
+          view!.draw(a, keys.c, config.current, run?.flags)
+          preview--
+        }
+        return
+      }
+      preview = 3
+      advance(Math.max(0, now - last) / 1000)
+      last = now
+      view!.draw(a, keys.c, config.current, run?.flags)
+      const c = keys.c
+      audioEngine.engine(run?.flags.ended ? 0 : a.rpm)
+      if (replay && scrub.current && run) scrub.current.value = String(run.flags.seek)
+      speed.textContent = (a.v * 3.6).toFixed(1)
+      rpm.textContent = Math.round(a.rpm) + ' RPM'
+      rpm.style.color = a.rpm >= 4000 ? '#ff8678' : ''
+      gear.textContent = String(manual ? c.gear : c.selector)
+      grade.textContent =
+        (Math.tan(a.pitch) * 100).toFixed(1) + '%  ·  ' + (run?.state.s ?? a.x).toFixed(1) + ' m'
+      const angle = c.steer * (config.current.fast ? 180 : 540)
+      steer.textContent = '조향 ' + Math.round(angle) + '°'
+      wheel.style.transform = 'rotate(' + angle + 'deg)'
+      tach.style.width = (100 * a.rpm) / 4800 + '%'
+      host.classList.toggle('wiping', c.wiper)
+      left.classList.toggle('lit', c.hazard || c.blinker === 'left')
+      right.classList.toggle('lit', c.hazard || c.blinker === 'right')
+      hazard.classList.toggle('lit', c.hazard)
+      mirrors.forEach((m) => m.classList.toggle('held', m.dataset.input === c.gaze.mirror))
+      const ago = ticks / 60 - 1.5
+      checks.textContent =
+        keys.checks.head.left > ago
+          ? '왼쪽 사각 확인'
+          : keys.checks.head.right > ago
+            ? '오른쪽 사각 확인'
+            : Object.values(keys.checks.mirror).some((t) => t > ago)
+              ? '거울 확인'
+              : ''
+      status.textContent = [
+        a.rpm ? '시동 ON' : a.stalled ? '시동 꺼짐' : '시동 전',
+        c.doorClosed ? '' : '문 열림',
+        c.seatbelt ? '안전띠 ✓' : '안전띠 ✕',
+        c.parkingBrake ? 'Ⓟ 잠김' : 'Ⓟ 해제',
+        keys.locked ? '클러치 고정' : '',
+        c.headlight === 'high' ? '상향' : c.headlight === 'low' ? '하향' : '',
+        c.wiper ? '와이퍼' : '',
+        c.hazard ? '비상등' : c.blinker === 'left' ? '◀ 좌회전' : c.blinker === 'right' ? '우회전 ▶' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      const stage = lessonActive.current ? guide.stage : -1
+      hint.textContent =
+        now < until
+          ? warning
+          : run && session?.cfg.help === false && !replay && !run.flags.ended
+            ? '자유 주행'
+            : run
+              ? run.flags.delay > 0
+                ? run.flags.warning
+                : run.caption()
+              : (stage >= 0 && stage < 6 ? stage + 1 + '/6  ' : '') + instruction(a, c, stage, keys.locked)
+      hint.hidden = !hint.textContent
+      pedals.forEach((m) => {
+        const value = c[m.dataset.input as 'brake' | 'clutch' | 'throttle']
+        m.style.setProperty('--depth', Math.round(100 * value) + '%')
+        m.lastElementChild!.textContent = Math.round(100 * value) + '%'
+      })
+    }
+    window.addEventListener('pointerdown', enable)
+    window.addEventListener('keydown', enable)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    document.addEventListener('visibilitychange', hide)
+    canvas.addEventListener('webglcontextlost', loss)
+    canvas.addEventListener('webglcontextrestored', restore)
+    stop(false)
+    frame = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+      document.removeEventListener('visibilitychange', hide)
+      canvas.removeEventListener('webglcontextlost', loss)
+      canvas.removeEventListener('webglcontextrestored', restore)
+      window.removeEventListener('orientationchange', clearInput)
+      window.removeEventListener('pointerdown', enable)
+      window.removeEventListener('keydown', enable)
+      audioEngine.dispose()
+      touch.dispose()
+      view.dispose()
+      void audio?.close()
+    }
+  }, [license, manual, failed, intro])
+  useEffect(() => {
+    if (!navigator.wakeLock || paused) return
+    let lock: WakeLockSentinel | undefined,
+      ended = false
+    void navigator.wakeLock
+      .request('screen')
+      .then((l) => {
+        if (ended) void l.release()
+        else lock = l
+      })
+      .catch(() => {})
+    return () => {
+      ended = true
+      void lock?.release()
+    }
+  }, [paused])
+  if (failed)
+    return (
+      <section className="card m-6">
+        WebGL 2를 시작할 수 없어 연습장을 열지 못했어요. 브라우저 그래픽 가속 설정을 확인하세요.{' '}
+        <a className="text-blue" href={session?.track.city ? '#/road/cards' : '#/skill/course'}>
+          코스 익히기
+        </a>
+      </section>
+    )
+  const toggle = () => togglePause.current()
+  return (
+    <div
+      className={
+        'drive' + (portrait ? (rotate ? ' rotated' : ' upright') : '') + (prefs.reduce ? ' reduced' : '')
+      }
+      data-exam={session?.cfg.mode === 'exam' && !replay}
+      data-replay={!!replay}
+      data-fast={prefs.fast}
+      data-mouse={prefs.mouse}
+      ref={root}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <canvas data-input="view" aria-label="운전석에서 본 평지와 오르막" />
+      <div className="glass">
+        <i />
+        <i />
+      </div>
+      {(['left', 'room', 'right'] as const).map((side, i) => (
+        <button
+          key={side}
+          className={'mirror ' + side + (zoom === side ? ' zoomed' : '')}
+          data-input={side}
+          aria-label={['왼쪽 거울', '룸미러', '오른쪽 거울'][i]}
+          aria-pressed={zoom === side}
+        />
+      ))}
+      <header>
+        <aside data-field="hint" />
+        {lesson && <button onClick={finish}>건너뛰기</button>}
+      </header>
+      <button className="pause" aria-label="일시정지 및 설정" onClick={toggle}>
+        <Pause size={20} />
+      </button>
+      {session && !lesson && (replay || session.cfg.mode !== 'exam') && (
+        <button className="overhead" onClick={() => overhead(!top)}>
+          {top ? '운전석' : '위에서'}
+        </button>
+      )}
+      {replay && (
+        <div className="scrub">
+          <button onClick={() => play(!playing)}>{playing ? '정지' : '재생'}</button>
+          <input
+            aria-label="다시 보기 시간"
+            type="range"
+            min={0}
+            max={replay.frames.at(-1)!.t}
+            step={0.1}
+            ref={scrub}
+            onChange={(e) => seekTo.current(+e.target.value)}
+          />
+          <button onClick={replay.close}>결과</button>
+        </div>
+      )}
+      <Cockpit key={license} manual={manual} action={(code) => action.current(code)} />
+      {paused && (
+        <Options
+          exit={session ? (replay ? replay.close : () => go('/sim?test=' + session.cfg.test)) : undefined}
+          prefs={prefs}
+          change={(opts) => {
+            config.current = opts
+            setPrefs(opts)
+            try {
+              localStorage.setItem('sim.prefs', JSON.stringify(opts))
+            } catch {
+              /* storage blocked */
+            }
+          }}
+          license={license}
+          choose={setLicense}
+          reset={reset.current}
+          resume={toggle}
+        />
+      )}
+      {portrait && !rotate && (
+        <article className="orientation">
+          <section>
+            <h2>가로로 돌려 주세요</h2>
+            <button onClick={fullscreen}>전체 화면</button>
+            <button onClick={() => setRotate(true)}>화면만 90° 회전</button>
+            <a href="#/skill">나가기</a>
+          </section>
+        </article>
+      )}
+    </div>
+  )
+}

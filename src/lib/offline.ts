@@ -24,6 +24,7 @@ export async function saveImages(srcs: string[]) {
     if (!failed) set({ state: todo.length ? 'saving' : now.state, done, total: srcs.length })
     await Promise.all(Array.from({ length: 8 }, async () => {
       for (let s = todo.pop(); s; s = todo.pop()) {
+        if (!navigator.onLine) { bad++; break }
         try { const r = await fetch(s); if (!r.ok) throw 0; await cache.put(s, r); done++; if (!failed) set({ done }) } catch { bad++ }
       }
     }))

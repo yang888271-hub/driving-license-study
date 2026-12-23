@@ -5,6 +5,7 @@ import { markRight, markWrong } from './leitner'
 import { ymd } from './date'
 
 export const db = new Dexie('license-study') as Dexie & {
+  simRuns: EntityTable<import('../sim/core/run').Run,'id'>
   attempts: EntityTable<Attempt, 'id'>
   cards: Table<ReviewCard, string>
   logs: EntityTable<PracticeLog, 'id'>
@@ -13,6 +14,7 @@ export const db = new Dexie('license-study') as Dexie & {
 }
 db.version(1).stores({ attempts: '++id, mode, finishedAt', cards: 'refId, nextDue, box', logs: '++id, test, date', bookmarks: 'id', kv: 'key' })
 
+db.version(2).stores({simRuns:'++id'})
 export const DEFAULTS: Settings = {
   licenseType: '1m',
   examDates: { theory: '', skill: '', road: '' },

@@ -87,7 +87,9 @@ export function LogForm({ test, id }: { test: TestKind; id?: number }) {
 export function LogList({ test }: { test: TestKind }) {
   const { criteria, itemById } = useData()
   const { items, meta } = criteria[test]
-  const logs = useLiveQuery(async () => (await db.logs.where('test').equals(test).toArray()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), [test])
+  const [filter,setFilter]=useState('all')
+  const all = useLiveQuery(async () => (await db.logs.where('test').equals(test).toArray()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), [test])
+  const logs=all?.filter(l=>filter==='all'||(l.source??'manual')===filter)
   if (!logs) return null
   const rank = rankMistakes(logs, items).slice(0, 8)
   const passed = (l: PracticeLog) => !l.disqualified && l.score >= meta.passScore
@@ -95,6 +97,7 @@ export function LogList({ test }: { test: TestKind }) {
   const diff = logs.length > 1 ? logs[0].score - logs[1].score : null
   return (
     <Page title={`${LABEL[test]} 연습 기록`} back={`/${test}`} actions={<button className="btn btn-main" onClick={() => go(`/${test}/log`)}>기록 추가</button>}>
+      <select className="field" aria-label="기록 종류" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">전체 기록</option><option value="manual">직접 기록</option><option value="sim">시뮬레이션</option></select>
       {logs.length === 0 ? <Empty title="아직 연습 기록이 없어요">연습이 끝나면 실수한 항목을 체크해서 점수를 확인해 보세요.</Empty> : (
         <>
           <section className="card grid grid-cols-3 text-center divide-x divide-line">
@@ -113,13 +116,13 @@ export function LogList({ test }: { test: TestKind }) {
             <li key={l.id} className="card flex gap-3">
               <ScoreSign score={l.score} passed={passed(l)} size="sm" label={l.disqualified ? '실격' : undefined} />
               <div className="flex-1 min-w-0">
-                <p className="font-bold">{shortDate(l.date)}{l.course && ` · ${l.course}`} <span className={`text-sm ${passed(l) ? 'text-blue' : 'text-red'}`}>{l.disqualified ? '실격' : passed(l) ? '합격' : '불합격'}</span></p>
+                <p className="font-bold">{l.source==='sim'&&<a className="chip text-blue" href={'#/sim/result/'+l.id}>시뮬레이션 · 결과 보기</a>} {shortDate(l.date)}{l.course && ` · ${l.course}`} <span className={`text-sm ${passed(l) ? 'text-blue' : 'text-red'}`}>{l.disqualified ? '실격' : passed(l) ? '합격' : '불합격'}</span></p>
                 <p className="text-sm text-sub">{l.marks.length ? l.marks.map(m => `${itemById.get(m.itemId)?.name ?? '알 수 없는 항목'}${m.count > 1 ? ` ${m.count}번` : ''}`).join(', ') : '실수 없음'}</p>
                 {l.memo && <p className="text-sm mt-1 whitespace-pre-line">{l.memo}</p>}
               </div>
               <div className="flex flex-col -my-2 -mr-2">
-                <button className="btn-icon" aria-label="기록 고치기" onClick={() => go(`/${test}/log/${l.id}`)}><Pencil size={17} /></button>
-                <button className="btn-icon" aria-label="기록 지우기" onClick={() => { if (window.confirm(`${shortDate(l.date)} 기록을 지울까요? 되돌릴 수 없어요.`)) void db.logs.delete(l.id!) }}><Trash2 size={17} /></button>
+                {l.source!=='sim'&&<button className="btn-icon" aria-label="기록 고치기" onClick={() => go(`/${test}/log/${l.id}`)}><Pencil size={17} /></button>}
+                <button className="btn-icon" aria-label="기록 지우기" onClick={() => { if (window.confirm(`${shortDate(l.date)} 기록을 지울까요? 되돌릴 수 없어요.`)) void db.transaction('rw',db.logs,db.simRuns,async()=>{await db.logs.delete(l.id!);if(l.simId)await db.simRuns.delete(l.simId)}) }}><Trash2 size={17} /></button>
               </div>
             </li>))}</ul>
         </>

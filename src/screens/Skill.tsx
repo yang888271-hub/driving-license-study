@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardCheck, HelpCircle, History, Route } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardCheck, Keyboard, HelpCircle, History, Route } from 'lucide-react'
 import { db, getKv, setKv } from '../lib/db'
 import { LICENSE, shuffle } from '../lib/exam'
 import type { Course } from '../lib/types'
@@ -28,6 +28,8 @@ export default function Skill() {
       <section className="card"><p className="text-sub text-sm">합격선 {m.passScore}점 · 100점에서 감점</p><h2 className="h2 mt-0.5">연습이 끝났다면 바로 채점해 보세요</h2>
         <button className="btn btn-main w-full mt-3" onClick={() => go('/skill/log')}><ClipboardCheck size={18} />자가채점하기</button></section>
       <nav className="card p-0 divide-y divide-line" aria-label="기능 메뉴">
+        <MenuRow icon={<Route />} to="/sim?test=skill" title="실전 시뮬레이션" desc="전체 시험 · 코스별 연습 · 자유 주행" />
+        <MenuRow icon={<Keyboard />} to="/sim/dev" title="출발 연습장" desc="키보드와 터치로 평지·경사 출발 연습" />
         <MenuRow icon={<Route />} to="/skill/course" title="코스 익히기" desc="순서대로 동작, 감점, 실격 조건 보기" />
         <MenuRow icon={<History />} to="/skill/logs" title="연습 기록" desc={n ? `${n}회 기록했어요` : '점수 비교와 자주 나온 실수'} />
         <button className="w-full text-left flex items-center gap-3 py-3.5 px-4" onClick={() => startDrill('practice', '기능 감점 퀴즈', shuffle(criteria.skill.items).map(i => i.id))}>

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { BookOpen, Car, House, Route, Settings2 } from 'lucide-react'
 import { useRoute } from './ui/router'
 import { Empty, Page } from './ui/kit'
+import { ErrorBoundary, Loading } from './ui/LoadError'
 import Home from './screens/Home'
 import Theory from './screens/Theory'
 import { Exam, MockSetup } from './screens/Mock'
@@ -14,6 +15,8 @@ import Skill, { CourseCards } from './screens/Skill'
 import Road, { RoadCards } from './screens/Road'
 import { LogForm, LogList } from './screens/Logs'
 import Settings from './screens/Settings'
+const Simulation=lazy(()=>import('./sim/ui/Simulation'))
+const DevDrive = lazy(() => import('./sim/ui/DevDrive'))
 const Stats = lazy(() => import('./screens/Stats'))
 
 const TABS = [
@@ -24,6 +27,7 @@ const TABS = [
 
 function Screen({ path, parts }: { path: string; parts: string[] }) {
   const id = parts[2] ? Number(parts[2]) : undefined
+  if(parts[0]==="sim"&&parts[1]!=="dev")return <Suspense fallback={<Loading />}><Simulation key={path}/></Suspense>
   switch (`/${parts.slice(0, 2).join('/')}`) {
     case '/': return <Home />
     case '/theory': return <Theory />
@@ -31,10 +35,11 @@ function Screen({ path, parts }: { path: string; parts: string[] }) {
     case '/theory/exam': return <Exam />
     case '/theory/result': return <Result id={id!} key={id} />
     case '/theory/practice': return <Practice key={path} />
-    case '/theory/stats': return <Suspense><Stats /></Suspense>
+    case '/theory/stats': return <Suspense fallback={<Loading />}><Stats /></Suspense>
     case '/theory/search': return <SearchPage />
     case '/drill': return <Drill />
     case '/review': return <Review />
+    case '/sim/dev': return <Suspense fallback={<p>연습장을 준비하고 있어요…</p>}><DevDrive /></Suspense>
     case '/skill': return <Skill />
     case '/skill/course': return <CourseCards />
     case '/skill/log': return <LogForm test="skill" id={id} key={path} />
@@ -51,11 +56,11 @@ function Screen({ path, parts }: { path: string; parts: string[] }) {
 export default function App() {
   const { path, parts } = useRoute()
   useEffect(() => { scrollTo(0, 0); if (path === '/') document.title = '면허 한 번에' }, [path])
-  const exam = path === '/theory/exam' // 시험 중에는 탭을 숨겨서 실수로 나가지 않게 해요
+  const exam = parts[0]==='sim' || path === '/theory/exam' // 시험 중에는 탭을 숨겨서 실수로 나가지 않게 해요
   const key = ['drill', 'review'].includes(parts[0]) ? 'theory' : parts[0] ?? ''
   return (
     <div className={exam ? '' : 'md:pl-24'}>
-      <main className={exam ? '' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}><Screen path={path} parts={parts} /></main>
+      <main className={exam ? '' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}><ErrorBoundary key={path}><Screen path={path} parts={parts} /></ErrorBoundary></main>
       {!exam && (
         <nav aria-label="주 메뉴" className="fixed z-20 bg-card border-line inset-x-0 bottom-0 border-t pb-[env(safe-area-inset-bottom)] md:inset-y-0 md:right-auto md:w-24 md:border-t-0 md:border-r">
           <ul className="grid grid-cols-5 md:grid-cols-1 md:pt-4 md:gap-1">{TABS.map(t => {

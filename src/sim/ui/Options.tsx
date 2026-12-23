@@ -1,0 +1,158 @@
+import { useState } from 'react'
+import { allowTilt } from '../input/tilt'
+import { LICENSE } from '../../lib/exam'
+import type { License } from '../../lib/types'
+
+export function defaults() {
+  const initial = {
+    left: 19,
+    right: 19,
+    fov: matchMedia('(pointer: coarse)').matches ? 50 : 55,
+    tilt: false,
+    fast: false,
+    mouse: false,
+    reduce: false,
+  }
+  try {
+    return {
+      ...initial,
+      ...JSON.parse(localStorage.getItem('sim.prefs') || '{}'),
+      tilt: false,
+    } as typeof initial
+  } catch {
+    return initial
+  }
+}
+export type Preferences = ReturnType<typeof defaults>
+export async function fullscreen() {
+  try {
+    if (!document.fullscreenElement && document.fullscreenEnabled)
+      await document.documentElement.requestFullscreen()
+    const orientation = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> }
+    await orientation?.lock?.('landscape')
+  } catch {
+    /* 방향 잠금을 지원하지 않으면 화면 회전 버튼을 사용한다. */
+  }
+}
+
+export function Options({
+  prefs,
+  change,
+  license,
+  choose,
+  reset,
+  resume,
+  exit,
+}: {
+  prefs: Preferences
+  change: (opts: Preferences) => void
+  license: License
+  choose: (id: License) => void
+  reset: (x: number, tutorial?: boolean) => void
+  resume: () => void
+  exit?: () => void
+}) {
+  const [blocked, deny] = useState(false)
+  async function toggleTilt() {
+    if (!prefs.tilt && !(await allowTilt())) {
+      deny(true)
+      return
+    }
+    deny(false)
+    change({ ...prefs, tilt: !prefs.tilt })
+  }
+  return (
+    <article className="options">
+      <section>
+        <div>
+          <b>일시정지</b>
+          <button onClick={resume}>{exit ? '계속하기' : '계속하기 · Esc'}</button>
+          {exit && <button onClick={exit}>나가기</button>}
+        </div>
+        {!exit && (
+          <div>
+            <select
+              aria-label="연습 차량"
+              value={license}
+              onChange={(e) => choose(e.target.value as License)}
+            >
+              {Object.entries(LICENSE).map(([id, item]) => (
+                <option key={id} value={id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+            <button onClick={() => reset(0)}>평지 출발</button>
+            <button onClick={() => reset(36)}>경사 출발</button>
+            <button onClick={() => reset(0, true)}>조작 익히기</button>
+          </div>
+        )}
+        {(
+          [
+            ['left', '왼쪽 거울'],
+            ['right', '오른쪽 거울'],
+            ['fov', '시야각'],
+          ] as const
+        ).map(([key, label]) => (
+          <label key={key}>
+            {label}
+            <input
+              aria-label={label}
+              type="range"
+              min={key === 'fov' ? 45 : 5}
+              max={key === 'fov' ? 70 : 38}
+              value={prefs[key]}
+              onChange={(e) => change({ ...prefs, [key]: +e.target.value })}
+            />
+            {prefs[key]}°
+          </label>
+        ))}
+        <div>
+          {(
+            [
+              ['fast', '빠른 핸들'],
+              ['mouse', '마우스로 핸들'],
+              ['reduce', '멀미 줄이기'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              aria-pressed={prefs[key]}
+              onClick={() => change({ ...prefs, [key]: !prefs[key] })}
+            >
+              {label} {prefs[key] ? '켬' : '끔'}
+            </button>
+          ))}
+        </div>
+        <div>
+          <button aria-pressed={prefs.tilt} onClick={toggleTilt}>
+            기울이기 {prefs.tilt ? '켬' : '끔'}
+          </button>
+          <small>{blocked ? '이 기기에서 센서를 사용할 수 없어요.' : '휴대폰을 수평으로 잡고 켜세요.'}</small>
+        </div>
+        <p>
+          B 안전띠 · I 시동 · P 주차브레이크 · A/D 조향 · W/S 가속/제동 · Z 급제동
+          <br />
+          {license === '1m'
+            ? 'Space 클러치 · C 고정 · X 급히 떼기 · 0 중립 · 1~5 변속 · R 후진'
+            : '[ / ] 기어 이동 (P · R · N · D)'}
+          <br />
+          Q/E 방향지시등 · H 비상등 · F 전조등 · T 와이퍼
+          <br />
+          ← ↓ → 거울 · Shift + ← → 고개 돌리기 · 앞유리 끌기
+          <br />
+          거울을 짧게 누르면 확대하고, 길게 누르면 확인합니다.
+        </p>
+        <div>
+          {!exit && <a href="#/skill">기능시험으로</a>}
+          <button
+            onClick={() => (document.fullscreenElement ? void document.exitFullscreen() : void fullscreen())}
+          >
+            전체 화면 전환
+          </button>
+        </div>
+        <small>감각은 실제 차와 달라요. 운전 중에는 쓰지 마세요.</small>
+      </section>
+    </article>
+  )
+}

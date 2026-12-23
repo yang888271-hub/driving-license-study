@@ -18,6 +18,7 @@ export default function Road() {
       <section className="card"><p className="text-sub text-sm">합격선 {m.passScore}점 · 100점에서 감점</p><h2 className="h2 mt-0.5">오늘 주행은 어땠나요?</h2>
         <button className="btn btn-main w-full mt-3" onClick={() => go('/road/log')}><ClipboardCheck size={18} />주행 기록 추가</button></section>
       <nav className="card p-0 divide-y divide-line" aria-label="도로주행 메뉴">
+        <MenuRow icon={<ClipboardCheck />} to="/sim?test=road" title="실전 시뮬레이션" desc="가상 도시 A~D 노선 · 8가지 상황 연습" />
         <MenuRow icon={<Layers />} to="/road/cards" title="감점 기준 카드·퀴즈" desc={`감점 ${criteria.road.items.filter(i => !i.disqualify).length}개, 실격 ${criteria.road.items.filter(i => i.disqualify).length}개`} />
         <MenuRow icon={<History />} to="/road/logs" title="연습 기록·통계" desc={n ? `${n}회 기록했어요` : '회차별 점수와 자주 나온 실수'} />
       </nav>

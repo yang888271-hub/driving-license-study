@@ -31,6 +31,7 @@ export interface ReviewCard {
 }
 export interface Mark { itemId: string; count: number }
 export interface PracticeLog {
+  source?:'manual'|'sim';simId?:number;summary?:import('../sim/core/run').Summary
   id?: number; test: TestKind; date: string; course: string; marks: Mark[]; score: number; disqualified: boolean; memo: string; createdAt: number
 }
 

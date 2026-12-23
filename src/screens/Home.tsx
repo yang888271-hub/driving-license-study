@@ -25,7 +25,7 @@ export default function Home() {
   if (!d) return null
   const due = d.cards.filter(c => isDue(c, today)).length
   const mocks = d.attempts.filter(a => a.mode === 'mock').sort((a, b) => b.finishedAt - a.finishedAt).slice(0, GOAL)
-  const recent = (t: 'skill' | 'road') => d.logs.filter(l => l.test === t).slice(0, GOAL)
+  const recent = (t: 'skill' | 'road') => d.logs.filter(l => l.test === t && l.source!=='sim').slice(0, GOAL)
   const passes = { theory: mocks.filter(a => a.passed).length, skill: 0, road: 0 }
   for (const t of ['skill', 'road'] as const) passes[t] = recent(t).filter(l => !l.disqualified && l.score >= criteria[t].meta.passScore).length
   const stages = ([['theory', '학과'], ['skill', '기능'], ['road', '도로주행']] as const).map(([k, name]) => ({ k, name, done: s.examPassed[k], v: s.examPassed[k] ? 100 : (passes[k] / GOAL) * 100 }))

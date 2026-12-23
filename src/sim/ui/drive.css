@@ -1,0 +1,506 @@
+html:has(.drive),
+body:has(.drive) {
+  overflow: hidden;
+  overscroll-behavior: none;
+  scrollbar-gutter: auto;
+}
+.drive {
+  --l: max(10px, env(safe-area-inset-left));
+  --r: max(10px, env(safe-area-inset-right));
+  --t: max(8px, env(safe-area-inset-top));
+  --b: max(8px, env(safe-area-inset-bottom));
+  --mirror: clamp(104px, min(21vw, 24dvh), 260px);
+  --pedal: clamp(50px, 6vw, 86px);
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100dvh;
+  color: #f6faff;
+  background: #101d2b;
+  font:
+    600 14px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    'Apple SD Gothic Neo',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  overflow: hidden;
+  container-type: size;
+}
+.drive.rotated {
+  width: 100dvh;
+  height: 100vw;
+  transform-origin: 0 0;
+  transform: translateX(100vw) rotate(90deg);
+  --l: max(8px, env(safe-area-inset-top));
+  --r: max(8px, env(safe-area-inset-bottom));
+  --t: 8px;
+  --b: 8px;
+  --mirror: clamp(104px, 24vw, 200px);
+  --pedal: clamp(50px, 6dvh, 80px);
+}
+.drive canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.drive :is(button, a, select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 12px;
+  background: #122337f5;
+  border: 1px solid #ffffff40;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px #12233725;
+  touch-action: none;
+}
+.drive :is(button, a):active,
+.drive button[aria-expanded='true'],
+.drive button[aria-pressed='true']:not(.mirror) {
+  background: #2365a0;
+}
+.drive .mirror {
+  position: absolute;
+  top: var(--t);
+  width: var(--mirror);
+  aspect-ratio: 2;
+  background: transparent;
+  border: 4px solid #152131;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 2px #607286,
+    0 5px 14px #0005;
+  z-index: 2;
+}
+.drive .left {
+  left: var(--l);
+}
+.drive .right {
+  right: var(--r);
+}
+.drive .room {
+  left: calc(50% - var(--mirror) / 2);
+}
+.drive .mirror:is(.held, .zoomed) {
+  width: calc(1.8 * var(--mirror));
+  z-index: 5;
+  border-color: #8df0d8;
+}
+.drive .room:is(.held, .zoomed) {
+  left: calc(50% - 0.9 * var(--mirror));
+}
+.drive header {
+  position: absolute;
+  top: calc(var(--t) + var(--mirror) / 2 + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 66%;
+  text-align: center;
+}
+.drive aside {
+  background: #0c1d31eb;
+  border: 1px solid #ffffff35;
+  border-radius: 12px;
+  padding: 10px 18px;
+  font-size: clamp(14px, 1.35cqw, 20px);
+}
+.drive .pause {
+  position: absolute;
+  right: var(--r);
+  top: calc(var(--t) + var(--mirror) / 2 + 10px);
+}
+.drive .dash {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--b) + 184px);
+  text-align: center;
+  background: linear-gradient(#324254, #111e2e 18%, #060e18);
+  border-top: 4px solid #566778;
+  border-radius: 12% 12% 0 0;
+  padding-top: 12px;
+  box-shadow: 0 -6px 22px #0003;
+  pointer-events: none;
+}
+.drive .readings {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  font-size: 16px;
+}
+.drive strong {
+  background: #b2f8df;
+  color: #112f37;
+  border-radius: 8px;
+  min-width: 42px;
+  line-height: 42px;
+  font-size: 28px;
+}
+.drive .readings b {
+  font-size: 38px;
+  line-height: 1;
+  min-width: 3ch;
+}
+.drive .tach {
+  height: 6px;
+  background: #354459;
+  width: min(330px, 36cqw);
+  margin: 9px auto;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.drive .tach i {
+  height: 100%;
+  display: block;
+  background: linear-gradient(to right, #7fe5d1 83.33%, #ff6e64 83.33%);
+  background-size: min(330px, 36cqw) 100%;
+}
+.drive .details {
+  color: #b8cce2;
+  margin-top: 5px;
+}
+.drive .wheel {
+  position: absolute;
+  width: min(26cqw, 31cqh);
+  bottom: var(--b);
+  left: calc(var(--l) + var(--pedal) + 12px);
+  filter: drop-shadow(0 5px 8px #0005);
+  touch-action: none;
+}
+.drive .wheel svg {
+  width: 100%;
+  pointer-events: none;
+}
+.drive .pedal {
+  position: absolute;
+  bottom: var(--b);
+  width: var(--pedal);
+  height: min(40cqh, 186px);
+  border: 2px solid #8394a8;
+  border-radius: 16px;
+  background: #101e30de;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  overflow: hidden;
+  padding-bottom: 9px;
+  text-shadow: 0 1px 4px #000;
+  touch-action: none;
+}
+.drive .pedal i {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--depth);
+  background: #1b907b;
+}
+.drive .pedal b,
+.drive .pedal span {
+  z-index: 1;
+  pointer-events: none;
+}
+.drive .clutch {
+  left: var(--l);
+}
+.drive .clutch:after {
+  position: absolute;
+  content: '';
+  inset: 35% 0;
+  border-block: 2px dashed #ffd063;
+  background: #fdc54644;
+}
+.drive .brake {
+  right: calc(var(--r) + var(--pedal) + 12px);
+}
+.drive .brake i {
+  background: #bf514a;
+}
+.drive .throttle {
+  right: var(--r);
+}
+.drive .switches {
+  position: absolute;
+  bottom: var(--b);
+  display: flex;
+  gap: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+}
+.drive .lit {
+  background: #095646;
+  color: #94ffcc;
+  animation: indicator 0.9s infinite steps(2);
+}
+.drive [data-field='hazard'] {
+  color: #ff887c;
+}
+@keyframes indicator {
+  50% {
+    box-shadow: inset 0 0 0 3px currentColor;
+  }
+}
+.drive .popup {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px;
+  background: #081425ef;
+  border-radius: 14px;
+  width: max-content;
+  max-width: 55cqw;
+  flex-wrap: wrap;
+}
+.drive .gear button {
+  padding: 0;
+}
+.drive article {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  background: #0a142040;
+  padding: calc(var(--t) + var(--mirror) / 2 + 6px) var(--r) var(--b) var(--l);
+}
+.drive article section {
+  width: min(100%, 590px);
+  background: #0f1d2bf7;
+  border: 1px solid #ffffff40;
+  border-radius: 18px;
+  padding: 16px;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.drive article section > div,
+.drive article label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+}
+.drive article label {
+  min-height: 48px;
+}
+.drive input {
+  width: 65%;
+  height: 48px;
+  accent-color: #8fead4;
+}
+.drive article p {
+  font-weight: 500;
+  line-height: 1.7;
+  color: #c5d7ec;
+  margin: 10px 0;
+}
+.drive .orientation {
+  background: #111e2e;
+  text-align: center;
+  padding: 20px;
+}
+.drive h2 {
+  font-size: 21px;
+  margin-bottom: 16px;
+}
+.drive.reduced:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse, transparent 45%, #071120bb);
+}
+@container (height < 590px) or (width < 930px) {
+  .drive header {
+    font-size: 12px;
+    max-width: 70%;
+  }
+  .drive aside {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .drive .dash {
+    height: calc(123px + var(--b));
+    padding-top: 4px;
+    font-size: 11px;
+  }
+  .drive .readings {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .drive strong {
+    font-size: 17px;
+    line-height: 24px;
+    min-width: 26px;
+  }
+  .drive .readings b {
+    font-size: 22px;
+  }
+  .drive .tach {
+    margin: 3px auto;
+    height: 4px;
+  }
+  .drive .details {
+    margin: 0;
+    font-size: 10px;
+  }
+  .drive [data-field='status'] {
+    max-width: 46cqw;
+    margin: auto;
+    line-height: 1.15;
+  }
+  .drive .switches {
+    gap: 2px;
+  }
+  .drive .switches button {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .drive .wheel {
+    width: min(17cqw, 34cqh);
+    left: calc(var(--l) + var(--pedal) + 2px);
+  }
+  .drive .pedal {
+    font-size: 12px;
+  }
+  .drive article section {
+    padding: 10px;
+  }
+  .drive article section > div {
+    justify-content: center;
+  }
+}
+@container (width < 710px) {
+  .drive .wheel {
+    bottom: calc(var(--b) + 48px);
+    width: 15cqw;
+  }
+  .drive .switches {
+    left: calc(50% - 22px);
+  }
+  .drive .popup {
+    max-width: 64cqw;
+    right: -30px;
+  }
+  .drive .details {
+    display: none;
+  }
+}
+.drive .glass {
+  position: absolute;
+  inset: 0 0 calc(174px + var(--b));
+  pointer-events: none;
+  overflow: hidden;
+}
+.drive .glass:before,
+.drive .glass:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 22%;
+  height: 4%;
+  background: linear-gradient(#9bafc3, #324456);
+  border-radius: 0 100% 0 0;
+}
+.drive .glass:after {
+  left: auto;
+  right: 0;
+  transform: scaleX(-1);
+}
+.drive .glass i {
+  position: absolute;
+  bottom: -2px;
+  left: 32%;
+  width: min(34cqw, 48cqh);
+  height: 6px;
+  background: #1b2431;
+  transform-origin: left;
+  transform: rotate(-4deg);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px #0008;
+}
+.drive .glass i + i {
+  left: 68%;
+}
+.drive.wiping .glass i {
+  animation: wipe 1.6s infinite ease-in-out;
+}
+@keyframes wipe {
+  50% {
+    transform: rotate(-100deg);
+  }
+}
+@container (height < 590px) or (width < 930px) {
+  .drive .glass {
+    bottom: calc(115px + var(--b));
+  }
+}
+@media (pointer: coarse) {
+  .drive .popup {
+    right: calc(50% - 50cqw + var(--r));
+    max-width: 240px;
+    justify-content: flex-end;
+  }
+  .drive .gear {
+    display: grid;
+    grid-template-columns: repeat(4, 48px);
+  }
+  .drive .device {
+    width: 210px;
+  }
+  .drive .switches .popup {
+    bottom: calc(100% + 5px);
+  }
+}
+@media (pointer: coarse) {
+  .drive:not(:has(.clutch)) .popup {
+    right: calc(50% - 50cqw + var(--r) + 2 * var(--pedal) + 20px);
+  }
+}
+.drive .overhead {
+  position: absolute;
+  top: calc(var(--t) + var(--mirror) / 2 + 10px);
+  left: var(--l);
+}
+.drive[data-exam='true'] .clutch:after,
+.drive[data-replay='true'] .switches {
+  display: none;
+}
+.drive[data-replay='true'] :is(.pedal, .wheel) {
+  pointer-events: none;
+}
+.drive .scrub {
+  position: absolute;
+  bottom: var(--b);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.drive .scrub input {
+  width: 23cqw;
+}
+.drive.crash canvas {
+  filter: brightness(0.15);
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "A",
+    "heading": 0,
+    "origin": [0, 0],
+    "signalOffset": 0,
+    "extension": 0,
+    "turn": 90,
+    "branchOffset": 0
+  },
+  {
+    "name": "B",
+    "heading": 90,
+    "origin": [0, 0],
+    "signalOffset": 7,
+    "extension": 100,
+    "turn": -90,
+    "branchOffset": 145
+  },
+  {
+    "name": "C",
+    "heading": 180,
+    "origin": [0, 0],
+    "signalOffset": 14,
+    "extension": 200,
+    "turn": 90,
+    "branchOffset": 225
+  },
+  {
+    "name": "D",
+    "heading": 270,
+    "origin": [0, 0],
+    "signalOffset": 21,
+    "extension": 300,
+    "turn": -90,
+    "branchOffset": 300
+  }
+]
