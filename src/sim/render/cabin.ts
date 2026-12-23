@@ -1,0 +1,120 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
+/** 운전석에서 보이는 차 안. 원점은 운전자의 눈, 앞은 -Z, 오른쪽은 +X. */
+export function cabin(sedan: boolean, examiner: boolean, glass: Record<'left' | 'right', T.Texture>) {
+  const root = new T.Group()
+  const mat = (color: number, roughness = 0.85) =>
+    new T.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.35 })
+  const dark = mat(0x33363a),
+    trim = mat(0x55585b),
+    light = new T.MeshStandardMaterial({ color: 0x70726f, roughness: 0.95, envMapIntensity: 0.4 }),
+    seat = mat(0x3b3f45),
+    skin = new T.MeshLambertMaterial({ color: 0xd8a884 }),
+    vest = new T.MeshLambertMaterial({ color: 0x2f4d74 }),
+    cap = new T.MeshLambertMaterial({ color: 0x1e2c40 })
+  function add(geo: T.BufferGeometry, material: T.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {
+    const m = new T.Mesh(geo, material)
+    m.position.set(x, y, z)
+    m.rotation.set(rx, ry, rz)
+    root.add(m)
+    return m
+  }
+  /** 두 점을 잇는 기둥 */
+  function beam(a: number[], b: number[], w: number, d: number, material: T.Material) {
+    const p = new T.Vector3(...a),
+      q = new T.Vector3(...b)
+    const m = new T.Mesh(new T.BoxGeometry(w, d, p.distanceTo(q)), material)
+    m.position.copy(p).add(q).multiplyScalar(0.5)
+    m.lookAt(q)
+    root.add(m)
+  }
+  const L = -0.6,
+    R = 1.34
+  // 앞 기둥, 지붕 테두리, 옆문
+  beam([L, -0.5, -0.92], [L + 0.05, 0.5, -0.46], 0.055, 0.075, light)
+  beam([R, -0.5, -0.92], [R - 0.05, 0.5, -0.46], 0.055, 0.075, light)
+  add(new T.BoxGeometry(2, 0.07, 0.16), light, 0.42, 0.47, -0.46)
+  add(new T.BoxGeometry(2, 0.05, 1.9), light, 0.42, 0.52, 0.5)
+  for (const [x, side] of [[L, -1], [R, 1]] as const) {
+    add(new T.BoxGeometry(0.09, 0.5, 1.35), dark, x + side * 0.03, -0.62, -0.1)
+    add(new T.BoxGeometry(0.13, 0.045, 1.35), trim, x, -0.36, -0.1)
+    add(new T.BoxGeometry(0.08, 1.1, 0.14), light, x, 0, 0.56)
+    add(new T.BoxGeometry(0.05, 0.05, 1.1), light, x + side * 0.01, 0.42, 0.03)
+    // 거울 몸체
+    const mirror = new T.MeshBasicMaterial({ map: glass[side < 0 ? 'left' : 'right'] })
+    add(new T.BoxGeometry(0.27, 0.19, 0.07), dark, x + side * 0.22, -0.2, -0.86, 0, -side * 0.4)
+    add(new T.PlaneGeometry(0.24, 0.155), mirror, x + side * 0.206, -0.2, -0.823, 0, -side * 0.4)
+  }
+  // 대시보드 윗면과 송풍구
+  add(new T.BoxGeometry(1.86, 0.1, 0.5), dark, 0.42, -0.4, -0.86, 0.1)
+  add(new T.BoxGeometry(1.86, 0.3, 0.1), dark, 0.42, -0.55, -0.62)
+  for (const x of [0.2, 0.62]) add(new T.BoxGeometry(0.24, 0.02, 0.05), trim, x, -0.34, -0.72, 0.1)
+  if (sedan) {
+    const hood = add(new T.BoxGeometry(1.62, 0.06, 1.1), new T.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.3, metalness: 0.2 }), 0.42, -0.62, -1.75, -0.07)
+    hood.receiveShadow = true
+  }
+  // 조수석
+  add(new T.BoxGeometry(0.5, 0.75, 0.14), seat, 0.92, -0.62, 0.62, 0.16)
+  add(new T.BoxGeometry(0.26, 0.2, 0.1), seat, 0.92, -0.14, 0.7, 0.16)
+  add(new T.BoxGeometry(0.5, 0.14, 0.52), seat, 0.92, -0.98, 0.3)
+  if (examiner) {
+    const capsule = new T.CapsuleGeometry(0.5, 1, 4, 12)
+    const body = (m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, rx = 0) =>
+      add(capsule, m, x, y, z, rx).scale.set(w, h, d)
+    body(vest, 0.92, -0.6, 0.42, 0.4, 0.33, 0.26, 0.14)
+    body(vest, 0.71, -0.62, 0.24, 0.11, 0.22, 0.11, 1.0)
+    body(vest, 1.13, -0.62, 0.24, 0.11, 0.22, 0.11, 1.0)
+    body(cap, 0.82, -0.86, 0.12, 0.16, 0.3, 0.17, 1.4)
+    body(cap, 1.02, -0.86, 0.12, 0.16, 0.3, 0.17, 1.4)
+    add(new T.SphereGeometry(0.115, 18, 14), skin, 0.92, -0.17, 0.42).scale.set(0.9, 1.15, 1)
+    add(new T.SphereGeometry(0.02, 10, 8), skin, 0.92, -0.18, 0.312).scale.set(0.8, 1.2, 1)
+    for (const side of [-1, 1]) {
+      add(new T.SphereGeometry(0.024, 10, 8), skin, 0.92 + side * 0.103, -0.17, 0.43).scale.set(0.5, 1.1, 0.8)
+      add(new T.SphereGeometry(0.012, 8, 6), cap, 0.92 + side * 0.04, -0.145, 0.318)
+    }
+    add(new T.SphereGeometry(0.119, 16, 10, 0, Math.PI, 1.1, 1), dark, 0.92, -0.155, 0.428)
+    add(new T.SphereGeometry(0.124, 18, 10, 0, 7, 0, 1.45), cap, 0.92, -0.125, 0.42)
+    add(new T.BoxGeometry(0.17, 0.015, 0.12), cap, 0.92, -0.11, 0.29, 0.1)
+    // 채점용 태블릿
+    add(new T.BoxGeometry(0.26, 0.18, 0.015), dark, 0.92, -0.66, 0.06, -0.8)
+    add(new T.PlaneGeometry(0.235, 0.155), new T.MeshBasicMaterial({ color: 0xb8d8ec }), 0.92, -0.655, 0.068, -0.8)
+  }
+  // 색만 다른 부품은 한 덩어리로 합쳐 한 번에 그린다.
+  const solid = new Set<T.Material>([dark, trim, light, seat, skin, vest, cap]),
+    parts: T.BufferGeometry[] = []
+  for (const m of [...root.children] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]) {
+    if (!solid.has(m.material)) continue
+    m.updateMatrix()
+    const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix),
+      { r, g: green, b } = m.material.color
+    g.setAttribute(
+      'color',
+      new T.Float32BufferAttribute(
+        Array.from({ length: g.attributes.position.count }, () => [r, green, b]).flat(),
+        3,
+      ),
+    )
+    parts.push(g)
+    m.geometry.dispose()
+    root.remove(m)
+  }
+  for (const m of solid) m.dispose()
+  root.add(
+    new T.Mesh(
+      mergeGeometries(parts),
+      new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, envMapIntensity: 0.38 }),
+    ),
+  )
+  return {
+    root,
+    dispose() {
+      root.traverse((o) => {
+        if (o instanceof T.Mesh) {
+          o.geometry.dispose()
+          ;(o.material as T.Material).dispose()
+        }
+      })
+    },
+  }
+}

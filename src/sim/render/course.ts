@@ -1,78 +1,274 @@
-import { trafficView } from './traffic'
+import { trafficView, type Extra, type Person } from './traffic'
 import type { Actor } from '../traffic/city'
 import * as T from 'three'
-import { offset, signal, type Track, type Point } from '../core/track'
+import { offset, path, signal, type Track, type Point, type Weather } from '../core/track'
 import type { Vehicle, ControlState } from '../core/vehicle'
+import { batcher, painted, surfaces, type Surface } from './materials'
+import { plants } from './plants'
+import { buildings } from './buildings'
+import { randomSource } from './landscape'
 
-export function course(world: T.Scene, track: Track) {
+const FONT = '"Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
+const asphalt = 0x6d6f71,
+  white = 0xeceeee,
+  yellow = 0xf0ae1c,
+  concrete = 0xb4b6b3,
+  steel = 0x8d959b
+const surfaceOf: Record<number, Surface> = {
+  [asphalt]: 'asphalt',
+  0xa4574c: 'asphalt',
+  [white]: 'paint',
+  [yellow]: 'paint',
+  [concrete]: 'concrete',
+  0xa9a49c: 'paving',
+  0xb98f7c: 'paving',
+}
+
+export function course(world: T.Scene, track: Track, weather: Weather, mobile: boolean) {
   const { at, length, stop, cross, data } = track
-  const blocks: [T.Matrix4, T.Color][] = []
-  const asphalt = 0x525b65,
-    white = 0xf7fafc,
-    yellow = 0xffbe26
-  const ground = (p: Point) => track.height(p.x, p.y)
-  function box(p: Point, w: number, l: number, color: number, h = 0.01, t = 0.012, pitch = 0) {
+  const night = weather === 'night'
+  const ground = (p: { x: number; y: number }) => track.height(p.x, p.y)
+  const skin = surfaces(weather),
+    flora = plants(mobile),
+    cube = new T.BoxGeometry(),
+    tube = new T.CylinderGeometry(0.5, 0.5, 1, 10),
+    random = randomSource(4127)
+  // 먼 곳은 통째로 건너뛰도록 200m씩 나눠 묶는다.
+  const chunks = new Map<string, ReturnType<typeof batcher>>()
+  const chunk = (p: { x: number; y: number }) => {
+    const size = mobile ? 340 : 200
+    const key = Math.floor(p.x / size) + ',' + Math.floor(p.y / size)
+    if (!chunks.has(key)) chunks.set(key, batcher(world))
+    return chunks.get(key)!
+  }
+  function put(geo: T.BufferGeometry, mat: T.Material, p: Point, h: number, size: number[], color: number, cast = false, pitch = 0, spin = 0) {
     const obj = new T.Object3D()
     obj.position.set(p.y, ground(p) + h, -p.x)
-    obj.rotation.set(pitch, -p.yaw, 0, 'YXZ')
-    obj.scale.set(w, t, l)
+    obj.rotation.set(pitch, -p.yaw + spin, 0, 'YXZ')
+    obj.scale.set(size[0], size[1], size[2])
     obj.updateMatrix()
-    blocks.push([obj.matrix, new T.Color(color)])
+    chunk(p).add(geo, mat, obj.matrix, color, cast)
   }
-  const labels: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>[] = []
+  function box(p: Point, w: number, l: number, color: number, h = 0.01, t = 0.012, pitch = 0) {
+    const kind = surfaceOf[color] ?? 'plain'
+    put(cube, skin.materials[kind], p, h, [w, t, l], color, t > 0.3, pitch)
+  }
+  const pole = (p: Point, r: number, h: number, color = steel, base = 0) =>
+    put(tube, skin.materials.plain, p, base + h / 2, [r * 2, h, r * 2], color, true)
+  function tree(p: Point, size: number, tall = false) {
+    const spin = random() * 6.3,
+      hue = new T.Color().setHSL(0.2 + random() * 0.07, 0.24, 0.72 + random() * 0.16).getHex()
+    const scale = [size * (tall ? 0.9 : 1), size, size * (tall ? 0.9 : 1)]
+    put(tall ? flora.tall : flora.round[random() > 0.5 ? 1 : 0], flora.leaves, p, 0, scale, hue, true, 0, spin)
+    put(flora.trunk, flora.bark, p, 0, scale, 0x5d4c3d, true, 0, spin)
+  }
+  const thicket = (p: Point, size: number) =>
+    put(flora.far, flora.leaves, p, -size * 0.32, [size * 1.35, size, size * 1.35], 0xb4c49a, false, 0, random() * 6)
+
+  const extraMeshes: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>[] = []
+  function panel(p: Point, w: number, h: number, y: number, draw: (c: CanvasRenderingContext2D) => void, px = 512, flat = false) {
+    const map = painted(px, Math.round((px * h) / w), draw)
+    map.wrapS = map.wrapT = T.ClampToEdgeWrapping
+    const shade = night ? 0.5 : weather === 'rain' ? 0.72 : 0.94
+    const mesh = new T.Mesh(
+      new T.PlaneGeometry(w, h),
+      new T.MeshBasicMaterial({ map, transparent: true, color: new T.Color(shade, shade, shade) }),
+    )
+    mesh.position.set(p.y, ground(p) + y, -p.x)
+    mesh.rotation.set(flat ? -Math.PI / 2 : 0, -p.yaw, 0, 'YXZ')
+    mesh.layers.set(1)
+    mesh.userData.reach = Math.max(110, w * 16)
+    world.add(mesh)
+    extraMeshes.push(mesh)
+    return mesh
+  }
   function label(s: number, d: number, text: string, flat = false) {
     const p = at(s, d)
-    const canvas = document.createElement('canvas')
-    canvas.width = 512
-    canvas.height = 192
-    const ctx = canvas.getContext('2d')!
-    if (!flat) {
-      ctx.fillStyle = '#14516d'
-      ctx.fillRect(0, 0, 512, 192)
-      ctx.strokeStyle = 'white'
-      ctx.lineWidth = 8
-      ctx.strokeRect(8, 8, 496, 176)
-      box(p, 0.09, 0.09, 0x8b99a5, 1, 2)
+    if (flat) {
+      panel(p, 2, 1.8, 0.035, (ctx) => {
+        ctx.fillStyle = 'rgba(240,242,242,.9)'
+        ctx.font = `bold 170px ${FONT}`
+        ctx.textAlign = 'center'
+        ctx.setTransform(1, 0, 0, 1.6, 0, -120)
+        ctx.fillText(text, 256, 270, 480)
+      }, 512, true)
+      return
     }
-    ctx.fillStyle = 'white'
-    ctx.font = 'bold 88px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText(text, 256, 124, 460)
-    const map = new T.CanvasTexture(canvas)
-    map.colorSpace = T.SRGBColorSpace
-    const mesh = new T.Mesh(
-      new T.PlaneGeometry(flat ? 2 : 2.6, flat ? 1.8 : 1),
-      new T.MeshBasicMaterial({ map, transparent: true }),
-    )
-    const place = flat ? p : offset(p, -0.1, 0)
-    mesh.position.set(place.y, ground(place) + (flat ? 0.035 : 2.15), -place.x)
-    mesh.rotation.set(flat ? -Math.PI / 2 : 0, -p.yaw, 0, 'YXZ')
-    world.add(mesh)
-    labels.push(mesh)
+    // 둥근 규제표지: "최고 50", "보호 30", "최저 20"
+    const [kind, num] = text.split(' ')
+    const speed = /^(최고|최저|보호)$/.test(kind)
+    pole(p, 0.038, speed ? 2.9 : 2.5)
+    const face = offset(p, -0.06, 0)
+    if (speed) {
+      panel(face, 0.8, 0.8, 2.6, (ctx) => {
+        ctx.fillStyle = '#fff'
+        ctx.beginPath()
+        ctx.arc(128, 128, 124, 0, 7)
+        ctx.fill()
+        ctx.lineWidth = 30
+        ctx.strokeStyle = kind === '최저' ? '#1f5fb4' : '#cf1f26'
+        ctx.beginPath()
+        ctx.arc(128, 128, 104, 0, 7)
+        ctx.stroke()
+        ctx.fillStyle = '#16181b'
+        ctx.font = `bold 116px ${FONT}`
+        ctx.textAlign = 'center'
+        ctx.fillText(num, 128, 170)
+        if (kind === '최저') ctx.fillRect(76, 184, 104, 9)
+      }, 256)
+      panel(face, 0.94, 0.3, 1.98, (ctx) => {
+        ctx.fillStyle = kind === '보호' ? '#f6c21b' : '#f4f5f5'
+        ctx.fillRect(0, 0, 256, 82)
+        ctx.strokeStyle = '#24272b'
+        ctx.lineWidth = 6
+        ctx.strokeRect(3, 3, 250, 76)
+        ctx.fillStyle = '#16181b'
+        ctx.font = `bold 44px ${FONT}`
+        ctx.textAlign = 'center'
+        ctx.fillText(kind === '보호' ? '어린이보호구역' : kind + '속도', 128, 57, 236)
+      }, 256)
+    } else if (text === '일시정지')
+      panel(face, 0.95, 0.95, 2.5, (ctx) => {
+        for (const [r, color] of [
+          [127, '#fff'],
+          [118, '#c81e24'],
+        ] as const) {
+          ctx.fillStyle = color
+          ctx.beginPath()
+          for (let i = 0; i < 8; i++) ctx.lineTo(128 + r * Math.cos((i + 0.5) * 0.7854), 128 + r * Math.sin((i + 0.5) * 0.7854))
+          ctx.fill()
+        }
+        ctx.fillStyle = '#fff'
+        ctx.textAlign = 'center'
+        ctx.font = `bold 62px ${FONT}`
+        ctx.fillText('정지', 128, 128)
+        ctx.font = 'bold 46px sans-serif'
+        ctx.fillText('STOP', 128, 180)
+      }, 256)
+    else
+      panel(face, 1.7, 0.68, 2.24, (ctx) => {
+        ctx.fillStyle = '#17508f'
+        ctx.beginPath()
+        ctx.roundRect(0, 0, 512, 205, 24)
+        ctx.fill()
+        ctx.strokeStyle = '#fff'
+        ctx.lineWidth = 8
+        ctx.beginPath()
+        ctx.roundRect(12, 12, 488, 181, 17)
+        ctx.stroke()
+        ctx.fillStyle = '#fff'
+        ctx.font = `bold 92px ${FONT}`
+        ctx.textAlign = 'center'
+        ctx.fillText(text, 256, 136, 450)
+      })
   }
   const lights: { s: number; red: T.MeshBasicMaterial; green: T.MeshBasicMaterial }[] = []
+  const signals: { group: T.Group; at: Point }[] = []
+  const bulbs: { dispose(): void }[] = []
+  const bulb = new T.CircleGeometry(0.17, 20),
+    halo = painted(64, 64, (ctx) => {
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32)
+      g.addColorStop(0, 'rgba(255,255,255,.95)')
+      g.addColorStop(0.3, 'rgba(255,255,255,.28)')
+      g.addColorStop(1, 'rgba(255,255,255,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, 64, 64)
+    })
   function junction(s: number) {
-    box(at(s, track.city ? 1.75 : 0), track.city ? 7 : 3, 0.3, white, 0.025)
-    for (let i = -4.25; i < (track.city ? 5.25 : 1.5); i += 0.5) box(at(s + 3, i), 0.26, 2, white, 0.028)
-    const p = at(s + 6, track.city ? 1.75 : 0)
-    box(p, 2, 0.35, 0x101722, 4.2, 0.84)
-    box(at(s + 6, track.city ? 6 : 2.3), 0.11, 0.11, 0x394758, 2.2, 4.4)
-    box(at(s + 6, track.city ? 4 : 1.4), track.city ? 4.5 : 2, 0.12, 0x394758, 4.2, 0.12)
-    function lamp(d: number) {
-      const q = offset(p, -0.2, d),
-        mat = new T.MeshBasicMaterial()
-      const mesh = new T.Mesh(new T.SphereGeometry(0.31, 12, 8), mat)
-      mesh.position.set(q.y, 4.2, -q.x)
-      world.add(mesh)
+    const city = !!track.city
+    box(at(s, city ? 1.75 : 0), city ? 7 : 3, 0.3, white, 0.025)
+    for (let i = -4.25; i < (city ? 5.25 : 1.5); i += 0.9) box(at(s + 3, i + 0.2), 0.45, 2.4, white, 0.028)
+    // 가로형 4색등: 적, 황, 좌회전, 녹
+    const center = at(s + 6, city ? 1.75 : 0),
+      base = at(s + 6, city ? 6 : 2.3)
+    pole(base, 0.1, 5.1, 0x6b7378)
+    put(tube, skin.materials.plain, base, 0.15, [0.5, 0.3, 0.5], concrete, true)
+    const span = city ? 5.4 : 2.9
+    put(cube, skin.materials.plain, at(s + 6, (city ? 6 : 2.3) - span / 2), 4.92, [span, 0.11, 0.11], 0x6b7378, true)
+    put(cube, skin.materials.plain, center, 4.5, [1.98, 0.56, 0.2], 0x14171a, true)
+    for (let i = 0; i < 4; i++)
+      put(tube, skin.materials.plain, offset(center, -0.17, -0.72 + i * 0.48), 4.63, [0.42, 0.03, 0.24], 0x0c0e10)
+    const group = new T.Group()
+    world.add(group)
+    signals.push({ group, at: center })
+    function lamp(i: number, dim?: number) {
+      const q = offset(center, -0.115, -0.72 + i * 0.48)
+      const mat = new T.MeshBasicMaterial({ color: dim ?? 0xffffff, toneMapped: false })
+      const disc = new T.Mesh(bulb, mat)
+      disc.position.set(q.y, 4.5, -q.x)
+      disc.rotation.y = -q.yaw
+      disc.layers.set(1)
+      group.add(disc)
+      bulbs.push(mat)
+      if (dim) return mat
+      const glow = new T.Sprite(
+        new T.SpriteMaterial({ map: halo, blending: T.AdditiveBlending, depthWrite: false, opacity: night ? 0.9 : 0.45 }),
+      )
+      glow.material.color = mat.color
+      glow.position.copy(disc.position)
+      glow.scale.setScalar(night ? 1.9 : 1.1)
+      glow.layers.set(1)
+      group.add(glow)
+      bulbs.push(glow.material)
       return mat
     }
-    lights.push({ s, red: lamp(-0.48), green: lamp(0.48) })
+    lights.push({ s, red: lamp(0), green: lamp(3) })
+    lamp(1, 0x3a2f12)
+    lamp(2, 0x12301c)
   }
+  /** 정지선 앞의 바퀴 자국과 보수 흔적 */
+  function wear(p: Point, w: number, l: number, alpha: number) {
+    const mesh = panel(p, w, l, 0.017, (ctx) => {
+      const { width: cw, height: ch } = ctx.canvas
+      for (let i = 0; i < 900; i++) {
+        ctx.fillStyle = `rgba(18,18,20,${random() * alpha})`
+        const x = (random() + random()) / 2
+        ctx.fillRect(x * cw, random() * ch, 1 + random() * 4, 6 + random() * 40)
+      }
+    }, 64, true)
+    mesh.renderOrder = 1
+  }
+  const pools: T.Matrix4[] = []
+  function streetlight(p: Point, side: number) {
+    pole(p, 0.075, 8.2, 0x70787d)
+    const arm = offset(p, 0, -side * 1.1),
+      head = offset(p, 0, -side * 2.1)
+    put(cube, skin.materials.plain, arm, 8.15, [2.3, 0.08, 0.09], 0x70787d, true)
+    put(cube, night ? lampOn : skin.materials.plain, head, 8.08, [0.62, 0.1, 0.24], night ? 0xffe3b0 : 0xd7dadb)
+    if (night) {
+      const spot = offset(p, 0, -side * 2.6)
+      pools.push(
+        new T.Matrix4().compose(
+          new T.Vector3(spot.y, ground(spot) + 0.045, -spot.x),
+          new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)),
+          new T.Vector3(17, 17, 1),
+        ),
+      )
+    }
+  }
+  const lampOn = new T.MeshBasicMaterial({ toneMapped: false })
+
+  // 바닥
+  const land = new T.Mesh(new T.PlaneGeometry(9000, 9000), skin.materials.grass.clone())
+  land.material.onBeforeCompile = skin.materials.grass.onBeforeCompile
+  land.material.customProgramCacheKey = () => 'land'
+  ;(land.material as T.MeshLambertMaterial).color.multiply(new T.Color(track.city ? 0x7d8465 : 0x6f8148))
+  land.rotation.x = -Math.PI / 2
+  land.position.y = -0.13
+  land.receiveShadow = true
+  world.add(land)
+
+  const block = buildings(world, weather, mobile)
+  const fleet = trafficView(world, track, weather)
+  const extras: Extra[] = [],
+    crowd: Person[] = []
+  let loop: ReturnType<typeof path> | null = null
   const bay = data.parking
-  box(at(0), 12000, 12000, 0x84aa65, -0.18, 0.12)
   const city = track.city
-  const fleet = trafficView(world, track)
   if (city) {
+    const last0 = track.turns.at(-1)!.start - 1120
+    const crossing = (s: number, room: number) =>
+      city.signals.some((u) => Math.abs(s - u - 8) < room) || Math.abs(s - city.crossing - 8) < room
     for (const q of track.parts) {
       const step = q.k ? 0.5 : 5
       for (let s = q.start; s < q.end; s += step) {
@@ -81,89 +277,169 @@ export function course(world: T.Scene, track: Track) {
         const wide = q.k ? span * 2.15 : span + 0.02
         const strip = (d: number, w: number, color: number, h = 0.01, t = 0.016) =>
           box(at(mid, d), w, wide, color, h, t)
-        const last = mid >= track.turns.at(-1)!.start - 1120
-        strip(
-          last ? 1.75 : -1.75,
-          last ? 7 : 14.4,
-          mid >= city.zone[0] && mid < city.zone[1] ? 0x935854 : asphalt,
-          -0.06,
-          0.12,
-        )
-        if (q.angle !== -180) strip(-1.75, 0.15, yellow)
+        const last = mid >= last0
+        const school = mid >= city.zone[0] && mid < city.zone[1]
+        strip(last ? 1.75 : -1.75, last ? 7 : 14.4, school ? 0xa4574c : asphalt, -0.06, 0.12)
+        if (q.angle !== -180) {
+          strip(-1.87, 0.12, yellow)
+          strip(-1.63, 0.12, yellow)
+        }
         if (!q.k && Math.floor(s / 5) % 2 === 0) strip(1.75, 0.12, white)
         strip(5.25, 0.14, white)
         if (!last) {
           strip(-8.75, 0.14, white)
           if (!q.k && Math.floor(s / 5) % 2 === 0) strip(-5.25, 0.12, white)
         }
-        if (
-          !q.k &&
-          Math.floor((s - q.start) / 5) % 5 === 0 &&
-          !city.signals.some((u) => Math.abs(mid - u - 8) < 16) &&
-          Math.abs(city.crossing - mid) > 18 &&
-          mid - q.start > 20 &&
-          q.end - mid > 20
-        ) {
-          for (const d of last ? [18] : [-18, 18]) {
-            const height = 8 + Math.floor(Math.abs(Math.sin(mid)) * 6) * 4
-            box(at(mid, d), 13, 17, mid % 3 < 1 ? 0xc1cdd4 : 0xe1cfb5, height / 2, height)
-            for (let floor = 3; floor < height; floor += 4)
-              box(at(mid, d - Math.sign(d) * 6.5), 0.15, 14, 0x47687a, floor, 1.7)
+        if (q.angle === -180) continue
+        // 연석과 보도
+        const open = crossing(mid, 7.5)
+        if (!open) {
+          strip(5.62, 0.2, concrete, 0.05, 0.2)
+          strip(7.7, 4, school ? 0xb98f7c : 0xa9a49c, 0.03, 0.2)
+          if (last) strip(-1.98, 0.2, concrete, 0.05, 0.2)
+          else {
+            strip(-9.1, 0.2, concrete, 0.05, 0.2)
+            strip(-11.2, 4, school ? 0xb98f7c : 0xa9a49c, 0.03, 0.2)
           }
+        }
+        if (q.k || mid - q.start < 14 || q.end - mid < 14 || crossing(mid, 17)) continue
+        const n = Math.floor((s - q.start) / 5)
+        const sides = last ? [1] : [1, -1]
+        for (const side of sides) {
+          const edge = side > 0 ? 0 : -3.5
+          if (n % 4 === 1) tree(at(mid, edge + side * 6.7), 5.6 + random() * 1.8, n % 8 === 5)
+          if (n % 8 === 3) streetlight(at(mid, edge + side * 6.1), side)
+          if (n % 13 === 6) {
+            // 분전함과 쓰레기통
+            put(cube, skin.materials.plain, at(mid, edge + side * 8.9), 0.75, [0.5, 1.25, 0.9], 0x6f7f76, true)
+          }
+          if (school) {
+            box(at(mid, edge + side * 5.95), 0.05, 5, 0xe9b91d, 0.95, 0.07)
+            box(at(mid, edge + side * 5.95), 0.05, 5, 0xe9b91d, 0.55, 0.07)
+            pole(at(s, edge + side * 5.95), 0.045, 1.02, 0xe9b91d)
+          }
+          if (n % 5 === 2 && mid - q.start > 24 && q.end - mid > 24) {
+            const deep = 11 + random() * 6,
+              long = 19 + random() * 4.5,
+              floors = 3 + Math.floor(random() ** 1.6 * 9),
+              p = at(mid, edge + side * (10.4 + deep / 2)),
+              style = (['brick', 'tile', 'glass', 'tile', 'brick'] as const)[Math.floor(random() * 5)]
+            block.block(p, deep, long, 4.1 + floors * 3.2, style, 0)
+            block.shops(p, -side * (deep / 2), long - 0.8, Math.floor(random() * 8))
+          }
+          if (n % 21 === 9 && mid - q.start > 70 && q.end - mid > 70)
+            block.block(at(mid, edge + side * (62 + random() * 26)), 13, 46, 48 + Math.floor(random() * 5) * 6.4, 'apartment')
         }
       }
     }
     box(at(-70, -1.75), 14.4, 140, asphalt, -0.06, 0.12)
-    box(at(-70, -1.75), 0.15, 140, yellow)
-    box(at(city.crossing + 8), 48, 9, asphalt, -0.065, 0.12)
+    box(at(-70, -1.87), 0.12, 140, yellow)
+    box(at(-70, -1.63), 0.12, 140, yellow)
+    box(at(city.crossing + 8, -1.75), 120, 9, asphalt, -0.065, 0.12)
     for (const s of city.signals) {
-      box(at(s + 8), 42, 10, asphalt, -0.05, 0.1)
+      box(at(s + 8, -1.75), 120, 10, asphalt, -0.05, 0.1)
       junction(s)
+      wear(at(s - 7, 0), 2.6, 12, 0.13)
     }
-    for (const q of track.turns)
-      label(q.start - 26, 6.8, q.angle === -180 ? '↶ 유턴' : q.k < 0 ? '↰ 좌회전' : '↱ 우회전')
-    for (let i = -5; i <= 5; i += 0.5) box(at(city.crossing + 3, i), 0.24, 2, white, 0.025)
-    box(at(city.crossing, 1.75), 7, 0.3, white, 0.02)
-    label(city.crossing - 12, 6.8, '일시정지')
-    label(city.zone[0] - 12, 6.8, '보호 30')
-    label(city.zone[1], 6.8, '최고 50')
-    label(20, 6.8, '최고 50')
+    for (const q of track.turns) {
+      const p = offset(at(q.start), 7, 0)
+      box(p, 42, 14, asphalt, -0.05, 0.1)
+      if (q.angle !== -180) label(q.start - 13, 6.4, q.k < 0 ? '↰ 좌회전' : '↱ 우회전')
+      else {
+        for (let i = 0; i < 6; i++) box(offset(at(q.start), i, -1.75), 0.15, 0.6, yellow, 0.02)
+        label(q.start - 13, 6.4, '↶ 유턴')
+      }
+    }
+    box(at(city.crossing, 1.75), 7, 0.3, white, 0.025)
+    for (let i = -4.25; i < 5.25; i += 0.9) box(at(city.crossing + 3, i + 0.2), 0.45, 2.4, white, 0.028)
+    // 신호 없는 횡단보도 앞의 마름모 예고 표시와 어린이보호구역 노면 글씨
+    for (const d of [0, 3.5]) {
+      for (const back of [34, 24])
+        for (const [f, r, turn] of [[0.9, 0.42, 0.44], [0.9, -0.42, -0.44], [-0.9, 0.42, -0.44], [-0.9, -0.42, 0.44]]) {
+          const p = offset(at(city.crossing - back, d), f, r)
+          box({ ...p, yaw: p.yaw - turn }, 0.13, 2, white, 0.022)
+        }
+      label(city.zone[0] + 6, d, '30', true)
+      label(city.zone[0] + 10, d, '보호', true)
+    }
+    label(city.crossing - 12, 6.2, '일시정지')
+    for (const s of track.bumps ?? [])
+      for (let i = 0; i < 9; i++)
+        for (const [f, h] of [[-1.2, 0.02], [-0.6, 0.05], [0, 0.065], [0.6, 0.05], [1.2, 0.02]])
+          box(at(s + f, -4.8 + i * 1.2), 1.2, 0.6, i % 2 ? white : yellow, h, 0.03)
+    label(city.zone[0] - 12, 6.2, '보호 30')
+    label(city.zone[1], 6.2, '최고 50')
+    label(20, 6.2, '최고 50')
     for (const s of [0, length]) box(at(s, 1.75), 7, 0.5, white, 0.022)
-    label(length, 6.8, '종료')
+    label(length, 6.2, '종료')
+    // 버스 정류장
+    for (const s of [330, 1700, 2520, 3700]) {
+      const p = at(s, 8.6)
+      for (const f of [-2, 2]) pole(offset(p, f, 0.5), 0.05, 2.5, 0x5f676c)
+      put(cube, skin.materials.plain, p, 2.52, [1.7, 0.08, 4.6], 0x3d6f8e, true)
+      put(cube, skin.materials.plain, offset(p, 0, 0.45), 0.48, [0.4, 0.08, 3], 0x8a6a48, true)
+      for (let i = 0; i < 3; i++)
+        crowd.push({ at: { ...offset(p, -1.6 + i * 1.5, -0.4 + (i % 2) * 0.3), yaw: p.yaw - Math.PI / 2 }, tone: i + Math.floor(s) })
+    }
+  } else if (track.yard) {
+    for (let s = 40; s < length; s += 2) {
+      const q = at(s + 1),
+        pitch = Math.atan2(ground(at(s + 2)) - ground(at(s)), 2),
+        high = ground(q)
+      const strip = (d: number, w: number, color: number, h = 0.012, t = 0.012) =>
+        box(offset(q, 0, d), w, 2.02, color, h, t, pitch)
+      strip(-1.5, 7, asphalt, -0.06, 0.12)
+      strip(-1.5, 0.12, yellow)
+      for (const d of [-4.5, 1.5]) strip(d, 0.12, white)
+      for (const d of [-4.94, 1.94]) strip(d, 0.14, s % 4 ? 0xf0ae1c : 0xe8e8e4, 0.06, 0.14)
+      for (const d of [-5.15, 2.15]) {
+        strip(d, 0.06, 0xc3c9cc, 0.62, 0.24)
+        if (s % 4 === 0) pole(offset(q, 0, d), 0.05, 0.75, 0x9aa1a5)
+        if (high > 0.02)
+          put(cube, skin.materials.concrete, offset(q, 0, d), -high / 2 + 0.05, [0.2, high + 0.2, 2.02], 0xa7a9a5, true)
+      }
+      if (s % 12 === 0) for (const d of [-10, 8]) tree({ ...at(s, d + random() * 3) }, 5 + random() * 2, random() > 0.7)
+      if (s % 26 === 0) for (const d of [-34, 32]) thicket(at(s, d + random() * 14), 9 + random() * 6)
+    }
+    label(477, 2.7, '경사 12%')
   } else {
     for (let s = -14; s < length + 28; s += 0.5) {
       const p = at(s),
         q = at(s + 0.25),
-        pitch = Math.atan2(ground(at(s + 0.5)) - ground(p), 0.5)
+        pitch = Math.atan2(ground(at(s + 0.5)) - ground(p), 0.5),
+        high = ground(q)
       const park = Math.abs(s - bay.center) < 7.5
       const strip = (d: number, w: number, color: number, h = 0.012, t = 0.012) =>
         box(offset(q, 0, d), w, 0.55, color, h, t, pitch)
       strip(-1.5, 7, asphalt, -0.06, 0.12)
+      // 경사로 옹벽
+      if (high > 0.02)
+        for (const d of [-5.06, 2.06])
+          put(cube, skin.materials.concrete, offset(q, 0, d), -high / 2 + 0.05, [0.18, high + 0.2, 0.52], 0xa7a9a5, true)
       if (!park) {
         strip(-1.5, 0.12, yellow)
         strip(1.5, 0.12, white)
         strip(-4.5, 0.12, white)
-        for (const d of [-4.94, 1.94]) strip(d, 0.12, 0xd9dce0, 0.06, 0.12)
+        for (const d of [-4.94, 1.94]) strip(d, 0.14, Math.floor(s) % 2 ? 0xf0ae1c : 0xe8e8e4, 0.06, 0.14)
       } else {
         strip(-1.75, 0.12, white)
         if (Math.abs(s + 0.25 - bay.center) > 2.5) strip(1.75, 0.12, white)
       }
       if (s % 14 === 0)
-        for (const d of [-9, 10]) {
-          box(at(s, d), 0.4, 0.4, 0x634d38, 1, 2)
-          box(at(s, d), 3, 3, 0x367450, 3, 3)
-        }
+        for (const d of [-9.4, 10.4])
+          if (!(d > 0 && s < 30) && Math.abs(s - bay.center) > 9) tree(at(s, d + random() - 0.5), 4.2 + random() * 2, random() > 0.65)
     }
     for (const s of [0, length]) box(at(s), 3, 0.5, white, 0.023)
-    label(1, 0, '출 발', true)
-    label(length - 1, 0, '종 료', true)
-    label(13, 3, '경사 12%')
+    label(3.2, 0, '출발', true)
+    label(length - 2, 0, '종료', true)
+    label(13, 2.7, '경사 12%')
     for (const s of stop) box(at(s), 3, 0.15, yellow, 0.028)
-    for (const q of track.turns) label(q.start - 6, 3, q.k < 0 ? '↰ 좌회전' : '↱ 우회전')
+    for (const q of track.turns) label(q.start - 6, 2.7, q.k < 0 ? '↰ 좌회전' : '↱ 우회전')
     const corner = at(track.turns[2].start)
     box(offset(corner, 10, 0), 7, 32, asphalt, -0.066, 0.12)
     box(offset(corner, 12, -10), 30, 7, asphalt, -0.066, 0.12)
     junction(cross)
+    wear(at(cross - 5), 2.4, 9, 0.13)
     box(at(bay.center, 4), 5, 5, asphalt, -0.07, 0.12)
     for (const side of [-1, 1]) {
       box(at(bay.center + side * 1.5, 4.75), 4, 0.12, white)
@@ -174,29 +450,146 @@ export function course(world: T.Scene, track: Track) {
     }
     box(at(bay.center, 6.75), 0.12, 3, white)
     box(at(bay.center, 5.75), 0.16, 3, yellow)
-    label(bay.center - 7, 3, '직각주차 →')
-    label(data.accel[0] - 10, 3, '최저 20')
-    label(data.accel[1] - 10, 3, '최고 20')
+    for (const side of [-1, 1])
+      for (let i = 0; i < 4; i++) {
+        const p = at(bay.center + side * 2.15, 3.6 + i)
+        put(cone, skin.materials.plain, p, 0.33, [0.34, 0.66, 0.34], 0xf0591f, true)
+        put(cone, skin.materials.plain, p, 0.4, [0.27, 0.16, 0.27], 0xf4f4f2)
+        put(cube, skin.materials.plain, p, 0.02, [0.42, 0.04, 0.42], 0xd94a16)
+      }
+    label(bay.center - 7, 2.7, '직각주차 →')
+    label(data.accel[0] - 10, 2.7, '최저 20')
+    label(data.accel[1] - 10, 2.7, '최고 20')
     for (const s of data.accel) box(at(s), 3, 0.16, 0x36c3e7, 0.025)
-    label(length, 3, '종료')
+    label(length, 2.7, '종료')
+    grounds()
   }
-  const material = new T.MeshLambertMaterial()
-  const mesh = new T.InstancedMesh(new T.BoxGeometry(), material, blocks.length)
-  blocks.forEach(([m, c], i) => {
-    mesh.setMatrixAt(i, m)
-    mesh.setColorAt(i, c)
-  })
-  world.add(mesh)
-  const guide = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial({ color: 0x5dfbe6 }), 36)
+  function grounds() {
+    // 시험장 본관은 출발점에서 정면으로 보인다. 이름은 지어낸 것이다.
+    const main: Point = { x: 178, y: 6, yaw: 0 }
+    block.block(main, 58, 15, 14.5, 'tile')
+    block.block({ x: 176, y: 6, yaw: 0 }, 13, 16, 18, 'glass')
+    panel({ x: 167.7, y: 6, yaw: 0 }, 26, 2.3, 19.4, (ctx) => {
+      ctx.fillStyle = '#17508f'
+      ctx.fillRect(0, 0, 1024, 91)
+      ctx.fillStyle = '#fff'
+      ctx.font = `bold 66px ${FONT}`
+      ctx.textAlign = 'center'
+      ctx.fillText('한마음 운전면허시험장 (가상)', 512, 69, 990)
+    }, 1024)
+    box({ x: 164, y: 6, yaw: 0 }, 64, 13, 0xa9a49c, -0.06, 0.12)
+    for (let i = 0; i < 3; i++) {
+      const p: Point = { x: 163, y: 24 + i * 2.4, yaw: 0 }
+      pole(p, 0.05, 9, 0xd5d9db)
+      put(cube, skin.materials.plain, offset(p, 0, 0.85), 8.2, [1.6, 1.05, 0.03], [0xf4f5f5, 0x2b6cb8, 0x2f9155][i], true)
+    }
+    // 통제실과 전광판
+    const tower: Point = { x: 47, y: 15, yaw: 0 }
+    for (const f of [-1.3, 1.3]) for (const r of [-1.3, 1.3]) pole(offset(tower, f, r), 0.09, 4, 0x7d868b)
+    block.block(tower, 3.6, 3.6, 6.7, 'glass', 4)
+    panel({ x: 44.8, y: -12, yaw: -0.18 }, 4.6, 1.75, 4.1, (ctx) => {
+      ctx.fillStyle = '#0a0c0e'
+      ctx.fillRect(0, 0, 768, 292)
+      ctx.strokeStyle = '#555c61'
+      ctx.lineWidth = 12
+      ctx.strokeRect(6, 6, 756, 280)
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#ffb21e'
+      ctx.font = `bold 82px ${FONT}`
+      ctx.fillText('1코스  시험 중', 384, 122)
+      ctx.fillStyle = '#5bea7a'
+      ctx.font = `bold 62px ${FONT}`
+      ctx.fillText('안전띠를 꼭 매세요', 384, 222)
+    }, 768)
+    for (const r of [-1.9, 1.9]) pole({ ...offset({ x: 45, y: -12, yaw: -0.18 }, 0, r) }, 0.07, 4.2, 0x6b7378)
+    // 응시자 대기 천막
+    const tent: Point = { x: 15, y: 9.8, yaw: 0 }
+    box(tent, 6.6, 12, 0xa9a49c, -0.06, 0.13)
+    for (const f of [-5, 0, 5]) for (const r of [-2.4, 2.4]) pole(offset(tent, f, r), 0.045, 2.6, 0xe5e8ea)
+    for (const side of [-1, 1]) {
+      const obj = new T.Object3D()
+      obj.position.set(tent.y + side * 1.3, 2.95, -tent.x)
+      obj.rotation.z = -side * 0.3
+      obj.scale.set(2.8, 0.05, 11.2)
+      obj.updateMatrix()
+      chunk(tent).add(cube, skin.materials.plain, obj.matrix, 0xe9edf0, true)
+    }
+    for (const f of [-3.2, 0, 3.2]) {
+      put(cube, skin.materials.plain, offset(tent, f, 0.7), 0.45, [0.45, 0.07, 2.6], 0x2f6ea8, true)
+      put(cube, skin.materials.plain, offset(tent, f, 0.95), 0.75, [0.06, 0.45, 2.6], 0x2f6ea8, true)
+    }
+    for (let i = 0; i < 9; i++) {
+      const sit = i < 6
+      const p = sit ? offset(tent, -4.1 + i * 1.6, 0.62) : offset(tent, -4.4 + (i - 6) * 3.6, -2.1)
+      crowd.push({ at: { ...p, yaw: -Math.PI / 2 + (random() - 0.5) * 0.7 }, tone: i * 3 + 1, sit })
+    }
+    // 대기 중인 시험차와 옆 코스를 도는 시험차
+    for (let i = 0; i < 6; i++) extras.push({ look: 'exam', at: { x: 146, y: 13 + i * 3.1, yaw: Math.PI }, color: 0xf3f4f2 })
+    box({ x: 146, y: 21, yaw: 0 }, 22, 9, asphalt, -0.06, 0.12)
+    for (let i = 0; i < 7; i++) box({ x: 146, y: 11.4 + i * 3.1, yaw: 0 }, 0.12, 6, white)
+    loop = path(
+      [[62, 0], [9, 90], [9, 0], [9, 90], [62, 0], [9, 90], [9, 0], [9, 90]],
+      { x: 26, y: 27, yaw: 0 },
+    )
+    for (let s = 0; s < loop.length; s += 1) {
+      const p = loop.at(s + 0.5)
+      box(p, 6.6, 1.3, asphalt, -0.075, 0.12)
+      for (const d of [-3.1, 3.1]) box(offset(p, 0, d), 0.12, 1.08, white, -0.008)
+      if (s % 4 < 2) box(p, 0.12, 1.08, yellow, -0.008)
+    }
+    // 둘레 울타리와 바깥 숲
+    for (let i = 0; i < 230; i++) {
+      const angle = (i / 230) * Math.PI * 2 + random() * 0.03,
+        r = 1 + random() * 0.24
+      thicket({ x: 82 + Math.cos(angle) * 176 * r, y: -86 + Math.sin(angle) * 212 * r, yaw: angle }, 9 + random() * 6)
+    }
+    for (let x = -36; x < 200; x += 3) {
+      const p: Point = { x, y: 62, yaw: 0 }
+      pole(p, 0.035, 1.9, 0x7f9a86)
+      put(cube, skin.materials.plain, offset(p, 1.5, 0), 1.75, [0.04, 0.05, 3], 0x7f9a86)
+      put(cube, skin.materials.plain, offset(p, 1.5, 0), 0.4, [0.04, 0.05, 3], 0x7f9a86)
+    }
+    if (night) for (const [x, y] of [[-6, 6], [30, 6], [66, 6], [84, -30], [120, -58], [150, -100], [150, -150], [150, -200]]) streetlight({ x, y, yaw: 0 }, 1)
+  }
+  for (const b of chunks.values()) b.build()
+  block.build()
+  let poolMesh: T.InstancedMesh | null = null
+  if (pools.length) {
+    poolMesh = new T.InstancedMesh(
+      new T.PlaneGeometry(),
+      new T.MeshBasicMaterial({ map: halo, color: 0x8a6a3c, blending: T.AdditiveBlending, transparent: true, depthWrite: false }),
+      pools.length,
+    )
+    pools.forEach((m, i) => poolMesh!.setMatrixAt(i, m))
+    poolMesh.renderOrder = 2
+    world.add(poolMesh)
+  }
+  const guide = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshBasicMaterial({ color: 0x5dfbe6, toneMapped: false }),
+    36,
+  )
   guide.frustumCulled = false
   world.add(guide)
+  const near: Person[] = []
   return {
+    kit: fleet.kit,
     update(a: Vehicle, c: ControlState, time: number, phase: number, help: boolean, actors: Actor[] = []) {
-      fleet.draw(actors, time)
+      const cars = [...extras]
+      if (loop) {
+        const p = loop.at((time * 3.4) % loop.length, 0)
+        cars.push({ look: 'exam', at: offset(p, 0, 1.5), color: 0xf3f4f2 })
+      }
+      const far = (p: { x: number; y: number }) => Math.hypot(p.x - a.x, p.y - a.y)
+      for (const m of extraMeshes) m.visible = far({ x: -m.position.z, y: m.position.x }) < m.userData.reach
+      for (const g of signals) g.group.visible = far(g.at) < (mobile ? 220 : 330)
+      near.length = 0
+      for (const p of crowd) if (Math.abs(p.at.x - a.x) + Math.abs(p.at.y - a.y) < 150) near.push(p)
+      fleet.draw(actors, time, cars, near)
       lights.forEach(({ red, green }, i) => {
         const on = signal(time, phase + i * 7, track.city ? 32 : 40)
-        red.color.set(on ? 0xff2222 : 0x461b23)
-        green.color.set(on ? 0x103c33 : 0x1bff85)
+        red.color.set(on ? 0xff2a1f : 0x2c0f10)
+        green.color.set(on ? 0x0c2a20 : 0x2dffa0)
       })
       guide.visible = help
       if (!help) return
@@ -218,16 +611,21 @@ export function course(world: T.Scene, track: Track) {
     },
     dispose() {
       fleet.dispose()
-      material.dispose()
+      block.dispose()
+      skin.dispose()
+      flora.dispose()
+      land.material.dispose()
+      for (const b of chunks.values()) b.dispose()
+      ;(poolMesh?.material as T.Material | undefined)?.dispose()
+      lampOn.dispose()
       guide.material.dispose()
-      labels.forEach((l) => {
+      halo.dispose()
+      bulbs.forEach((b) => b.dispose())
+      extraMeshes.forEach((l) => {
         l.material.map?.dispose()
         l.material.dispose()
-      })
-      lights.forEach((l) => {
-        l.red.dispose()
-        l.green.dispose()
       })
     },
   }
 }
+const cone = new T.ConeGeometry(0.5, 1, 14)

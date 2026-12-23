@@ -1,162 +1,87 @@
+import * as T from 'three'
 import { quality } from './quality'
 import { course } from './course'
-import type { Track } from '../core/track'
-import * as T from 'three'
-import { panorama, terrainMap, randomSource } from './landscape'
+import { cabin } from './cabin'
+import { fogColor, panorama, randomSource } from './landscape'
 import { mirrors } from './mirrors'
+import { yardTrack, type Track, type Weather } from '../core/track'
 import { hill, type Vehicle, type ControlState } from '../core/vehicle'
 
+const LIGHT = {
+  clear: { sun: 3.5, sky: 1.75, tint: 0xfff0d8, top: 0xdcebfa, low: 0x8e8d72, fog: 0.0042, exposure: 0.92 },
+  rain: { sun: 0.5, sky: 2.5, tint: 0xdfe6ec, top: 0xc8d2da, low: 0x80827a, fog: 0.0095, exposure: 0.86 },
+  night: { sun: 0.16, sky: 0.3, tint: 0x9db4e0, top: 0x5f76a3, low: 0x2b2a2a, fog: 0.0075, exposure: 1.05 },
+}
 // 물리 좌표 +x는 전방(-Z), +y는 오른쪽(+X).
-export function scene(canvas: HTMLCanvasElement, track?: Track) {
+export function scene(
+  canvas: HTMLCanvasElement,
+  track: Track | undefined,
+  options0: { weather: Weather; sedan: boolean; examiner: boolean },
+) {
   const context = canvas.getContext('webgl2', { antialias: true })
   if (!context) return null
+  const { weather, sedan } = options0,
+    look = LIGHT[weather]
+  const place = track ?? yardTrack(hill)
   const renderer = new T.WebGLRenderer({ canvas, context })
   const mobile = matchMedia('(pointer: coarse)').matches
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2))
   renderer.info.autoReset = false
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = look.exposure
+  renderer.shadowMap.enabled = weather !== 'night'
+  renderer.shadowMap.type = T.PCFShadowMap
+  // 거울과 앞유리가 같은 그림자를 쓰므로 한 프레임에 한 번만 만든다.
+  renderer.shadowMap.autoUpdate = false
   const adapt = quality()
   let tier = 0,
     frame = 0
   const world = new T.Scene()
-  world.background = new T.Color(0x89cef6)
-  world.fog = new T.FogExp2(0xd9eff8, 0.009)
-  const camera = new T.PerspectiveCamera(55, 1, 0.06, 650)
-  const sun = new T.DirectionalLight(0xfff4dc, 2)
-  sun.position.set(-50, 80, 30)
-  world.add(sun, new T.HemisphereLight(0xf4faff, 0xc5c8a6, 1.7))
-  const sky = panorama()
+  world.background = new T.Color(fogColor(weather))
+  world.fog = new T.FogExp2(fogColor(weather), look.fog)
+  const camera = new T.PerspectiveCamera(55, 1, 0.06, 430)
+  camera.layers.enable(1)
+  const sun = new T.DirectionalLight(look.tint, look.sun),
+    toSun = new T.Vector3(-46, 62, 30)
+  sun.castShadow = true
+  sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
+  sun.shadow.bias = -0.0006
+  sun.shadow.normalBias = 0.05
+  const reach = mobile ? 38 : 52
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 230 })
+  world.add(sun, sun.target, new T.HemisphereLight(look.top, look.low, look.sky))
+  const sky = panorama(weather, mobile)
   world.add(sky)
-  const random = randomSource(951)
-  const asphalt = new T.MeshLambertMaterial({ map: terrainMap(true) })
-  const grass = new T.MeshLambertMaterial({ map: terrainMap(false) })
-  const cube = new T.BoxGeometry()
-  const cone = new T.ConeGeometry(0.5, 1, 8)
-  const ball = new T.DodecahedronGeometry(0.5)
-  const material = new T.MeshLambertMaterial({ flatShading: true })
-  const batches = new Map<T.BufferGeometry, Array<[T.Matrix4, T.Color]>>()
-  function shape(
-    x: number,
-    y: number,
-    h: number,
-    w: number,
-    t: number,
-    l: number,
-    color: number,
-    geo: T.BufferGeometry = cube,
-    pitch = 0,
-  ) {
-    const obj = new T.Object3D()
-    obj.position.set(y, h, -x)
-    obj.rotation.x = pitch
-    obj.scale.set(w, t, l)
-    obj.updateMatrix()
-    if (!batches.has(geo)) batches.set(geo, [])
-    batches.get(geo)!.push([obj.matrix, new T.Color(color)])
-  }
-  const ground = (x: number, y = 0) => (track ? track.height(x, y) : hill(x, y))
-  const layout = track ? course(world, track) : null
-  if (!track) {
-    for (const [start, end] of [
-      [-450, 30],
-      [30, 54],
-      [54, 450],
-    ]) {
-      const x = (start + end) / 2,
-        pitch = Math.atan((ground(end) - ground(start)) / (end - start))
-      const strip = (y: number, w: number, h: number, color: number, t = 0.02) =>
-        shape(x, y, ground(x) + h, w, t, (end - start) / Math.cos(pitch), color, cube, pitch)
-      for (const mat of [asphalt, grass]) {
-        const road = mat === asphalt
-        const w = road ? 7 : 920
-        const length = (end - start) / Math.cos(pitch)
-        const plane = new T.PlaneGeometry(w, length)
-        const uv = plane.attributes.uv
-        for (let i = 0; i < uv.count; i++) {
-          uv.setXY(i, (uv.getX(i) * w) / 7, (uv.getY(i) * (end - start) + start) / 7)
-        }
-        const mesh = new T.Mesh(plane, mat)
-        mesh.position.set(road ? -1.5 : 0, ground(x) - (road ? 0 : 0.025), -x)
-        mesh.rotation.x = pitch - Math.PI / 2
-        world.add(mesh)
-      }
-      strip(-1.5, 0.13, 0.006, 0xffbf23)
-      for (const side of [-1, 1]) {
-        strip(-1.5 + side * 3, 0.13, 0.006, 0xffffff)
-        strip(-1.5 + side * 3.45, 0.18, 0.06, 0xbfcad1, 0.14)
-        strip(-1.5 + side * 4, 0.12, 0.6, 0xe3e7eb, 0.22)
-      }
-    }
-    for (let x = -400; x < 420; x += 4) {
-      const h = ground(x)
-      for (const s of [-1, 1]) {
-        const y = -1.5 + s * 4
-        shape(x, y, h + 0.34, 0.11, 0.68, 0.11, 0x687884)
-        shape(x, y, h + 0.72, 0.17, 0.13, 0.12, 0xff8d20)
-        if (x % 8 === 0) {
-          const offset = y + s * (2.6 + 7 * random())
-          const scale = 0.65 + random() * 0.85
-          shape(x, offset, h + 1.45 * scale, 0.32 * scale, 3 * scale, 0.32 * scale, 0x73513b)
-          for (let i = 0; i < 9; i++) {
-            const angle = i * 2.4
-            const r = Math.sqrt(i) * 0.54 * scale
-            const width = (2.1 + random()) * scale
-            shape(
-              x + r * Math.cos(angle),
-              offset + r * Math.sin(angle),
-              h + (5.5 - i * 0.32) * scale,
-              width,
-              width * 1.16,
-              width,
-              [0x89ad42, 0x72a041, 0x598738, 0x447b38, 0x316537][Math.floor(i / 2)],
-              ball,
-            )
-          }
-          shape(x, offset, h, 5 * scale, 0.08, 4 * scale, 0x63833b, ball)
-        }
-      }
-      if (x >= 28 && x <= 56) {
-        shape(x, 1.78, h + 0.22, 0.31, 0.46, 0.31, 0xf76120, cone)
-        shape(x, 1.78, h + 0.23, 0.18, 0.085, 0.18, 0xffffff)
-      }
-    }
-    for (const [geometry, items] of batches) {
-      const mesh = new T.InstancedMesh(geometry, material, items.length)
-      items.forEach(([matrix, color], i) => {
-        mesh.setMatrixAt(i, matrix)
-        mesh.setColorAt(i, color)
-      })
-      world.add(mesh)
-    }
-  }
-  const sign = document.createElement('canvas')
-  sign.width = 512
-  sign.height = 256
-  const pen = sign.getContext('2d')!
-  pen.fillStyle = '#ffcc39'
-  pen.fillRect(0, 0, 512, 256)
-  pen.strokeStyle = pen.fillStyle = '#202736'
-  pen.lineWidth = 10
-  pen.strokeRect(12, 12, 488, 232)
-  pen.textAlign = 'center'
-  pen.font = 'bold 106px sans-serif'
-  pen.fillText('↗ 12%', 256, 132)
-  pen.font = 'bold 54px sans-serif'
-  pen.fillText('오르막 시작', 256, 208)
-  const map = new T.CanvasTexture(sign)
-  map.colorSpace = T.SRGBColorSpace
-  const board = new T.Mesh(new T.PlaneGeometry(2.4, 1.2), new T.MeshBasicMaterial({ map }))
-  board.position.set(2.9, 1.85, -30)
-  const pole = new T.Mesh(new T.BoxGeometry(0.1, 1.4, 0.1), material)
-  pole.position.set(2.9, 0.7, -30)
-  if (!track) world.add(board, pole)
+  // 차체와 유리, 젖은 길에 하늘이 비치게 한다.
+  const pmrem = new T.PMREMGenerator(renderer),
+    dome = new T.Scene()
+  dome.add(sky.clone())
+  const env = pmrem.fromScene(dome, 0.02, 1, 600)
+  world.environment = env.texture
+  world.environmentIntensity = weather === 'night' ? 0.6 : 0.8
+  pmrem.dispose()
+
+  const layout = course(world, place, weather, mobile)
+  const ground = (x: number, y = 0) => place.height(x, y)
   const shade = new T.Mesh(
     new T.CircleGeometry(1, 24),
-    new T.MeshBasicMaterial({ color: 0x07121d, opacity: 0.24, transparent: true, depthWrite: false }),
+    new T.MeshBasicMaterial({ color: 0x07121d, opacity: 0.34, transparent: true, depthWrite: false }),
   )
-  shade.scale.set(1.2, 2.6, 1)
+  shade.scale.set(1.15, 2.6, 1)
   world.add(shade)
-  const rear = mirrors(renderer, world, canvas, mobile)
-  let previousV = 0
+  const beam = weather === 'clear' ? null : new T.SpotLight(0xfff1d6, 0, 90, 0.62, 0.75, 1.35)
+  if (beam) world.add(beam, beam.target)
+  const rain = weather === 'rain' ? rainfall(mobile ? 700 : 1500) : null
+  if (rain) world.add(rain)
+  const rear = mirrors(renderer, world, canvas, mobile, layout.kit, sedan)
+  const inside = cabin(sedan, options0.examiner, rear.glass)
+  world.add(inside.root)
+  let previousV = 0,
+    previousYaw = 0,
+    last = performance.now(),
+    dive = 0,
+    roll = 0,
+    bump = 0
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     camera.aspect = w / h
@@ -167,6 +92,10 @@ export function scene(canvas: HTMLCanvasElement, track?: Track) {
   observer.observe(canvas)
   resize()
   return {
+    /** 멈칫하거나 부딪힌 느낌을 준다. */
+    jolt(size: number) {
+      bump = Math.max(bump, size)
+    },
     draw(
       a: Vehicle,
       c: ControlState,
@@ -180,12 +109,16 @@ export function scene(canvas: HTMLCanvasElement, track?: Track) {
       },
     ) {
       renderer.info.reset()
-      const perf = adapt(performance.now())
+      const now = performance.now(),
+        dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)),
+        clock = now / 1000
+      last = now
+      const perf = adapt(now)
       if (perf) {
         canvas.dataset.fps = perf.fps.toFixed(1)
         if (tier !== perf.level) {
           tier = perf.level
-          shade.visible = tier < 1
+          sun.castShadow = tier < 1
           if (tier === 2) {
             renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.7))
             resize()
@@ -194,9 +127,25 @@ export function scene(canvas: HTMLCanvasElement, track?: Track) {
       }
       const cos = Math.cos(a.yaw),
         sin = Math.sin(a.yaw)
+      // 제동하면 앞으로, 돌면 바깥으로 몸이 쏠린다.
+      const ease = Math.min(1, dt * 5),
+        acc = Math.max(-9, Math.min(5, (a.v - previousV) / dt)),
+        turn = Math.max(-6, Math.min(6, (a.v * (a.yaw - previousYaw)) / dt))
+      dive += (acc - dive) * ease
+      roll += (turn - roll) * ease
+      previousV = a.v
+      previousYaw = a.yaw
+      bump *= Math.exp(-dt * 5)
+      const calm = options.reduce ? 0 : 1,
+        speed = Math.abs(a.v)
+      const idle = a.rpm ? Math.sin(clock * 71) * 0.0005 * Math.max(0.3, 1 - speed / 6) : 0
+      const rough =
+        (Math.sin(a.x * 3.1 + a.y * 2.3) + Math.sin(a.x * 7.7 - a.y * 5.9) * 0.6) * Math.min(0.0042, speed * 0.00034)
+      const jolt = Math.sin(clock * 38) * bump * 0.02
+      const high = ground(a.x + a.base * cos, a.y + a.base * sin)
       camera.position.set(
         a.y + a.base * sin - 0.42 * cos,
-        ground(a.x + a.base * cos) + 1.75,
+        high + (sedan ? 1.42 : 1.75) + calm * (rough + idle + dive * 0.004),
         -a.x - a.base * cos - 0.42 * sin,
       )
       const fov = options.reduce ? Math.max(45, options.fov - 6) : options.fov
@@ -204,52 +153,101 @@ export function scene(canvas: HTMLCanvasElement, track?: Track) {
         camera.fov = fov
         camera.updateProjectionMatrix()
       }
-      const shake = options.reduce
-        ? 0
-        : Math.min(0.012, Math.max(0, previousV - a.v) * 0.035) + Math.sin(a.x * 2) * a.pitch * 0.02
-      previousV = a.v
+      const lean = calm * (dive * 0.0042 + rough * 0.45 + jolt),
+        tilt = calm * roll * 0.0042
+      inside.root.position.copy(camera.position)
+      inside.root.rotation.set(a.pitch + lean * 0.6, -a.yaw, tilt * 0.6, 'YXZ')
       camera.rotation.set(
-        a.pitch - 0.075 + (c.gaze.pitch * Math.PI) / 180 - shake,
+        a.pitch - 0.075 + (c.gaze.pitch * Math.PI) / 180 + lean,
         -a.yaw - (c.gaze.yaw * Math.PI) / 180,
-        0,
+        tilt,
         'YXZ',
       )
-      if (run) {
-        layout?.update(a, c, run.t, run.phase, run.help, run.actors)
-        if (run.top) {
-          camera.position.set(a.y, 19 + ground(a.x), -a.x)
-          camera.rotation.set(-Math.PI / 2, -a.yaw, 0, 'YXZ')
-        }
+      const top = !!run?.top
+      layout.update(a, c, run?.t ?? clock, run?.phase ?? 0, run?.help ?? false, run?.actors)
+      if (top) {
+        camera.position.set(a.y, 19 + ground(a.x, a.y), -a.x)
+        camera.rotation.set(-Math.PI / 2, -a.yaw, 0, 'YXZ')
       }
       sky.position.copy(camera.position)
+      const floor = ground(a.x, a.y)
       shade.position.set(
         a.y + a.base * sin * 0.5,
-        ground(a.x) + 0.044 + a.base * Math.sin(a.pitch) * 0.5,
+        floor + 0.044 + a.base * Math.sin(a.pitch) * 0.5,
         -a.x - a.base * cos * 0.5,
       )
       shade.rotation.set(a.pitch - Math.PI / 2, -a.yaw, 0, 'YXZ')
-      if (tier < 3 || frame++ % 2 === 0) rear.draw(a, ground(a.x), options.left, options.right)
+      // 그림자 격자에 맞춰 옮겨야 가장자리가 떨리지 않는다.
+      const cell = (reach * 2) / sun.shadow.mapSize.x,
+        ahead = reach * 0.62
+      const cx = Math.round((a.y + sin * ahead) / cell) * cell,
+        cz = Math.round((-a.x - cos * ahead) / cell) * cell
+      sun.target.position.set(cx, floor, cz)
+      sun.position.copy(sun.target.position).add(toSun)
+      renderer.shadowMap.needsUpdate = sun.castShadow
+      if (beam) {
+        const on = c.headlight !== 'off' && a.rpm,
+          far = c.headlight === 'high'
+        beam.intensity = on ? (far ? 700 : 300) : 0
+        beam.distance = far ? 130 : 62
+        const nose = a.base + 1.05
+        beam.position.set(a.y + nose * sin, high + 0.95, -a.x - nose * cos)
+        const aim = far ? 55 : 21
+        beam.target.position.set(a.y + (nose + aim) * sin, high + (far ? 0.6 : -0.35), -a.x - (nose + aim) * cos)
+      }
+      if (rain) {
+        rain.position.set(camera.position.x, camera.position.y - ((clock * 11) % 12), camera.position.z)
+        rain.rotation.set(Math.min(0.9, a.v / 13), -a.yaw, 0, 'YXZ')
+      }
+      inside.root.visible = false
+      if (tier < 3 || frame++ % 2 === 0) rear.draw(a, floor, options.left, options.right)
+      const behind = renderer.info.render.calls
+      inside.root.visible = !top
+      rear.body(a, floor, top)
       renderer.render(world, camera)
       rear.composite()
       canvas.dataset.drawCalls = String(renderer.info.render.calls)
+      canvas.dataset.mirrorCalls = String(behind)
+      canvas.dataset.triangles = String(renderer.info.render.triangles)
     },
     dispose() {
-      layout?.dispose()
+      layout.dispose()
+      inside.dispose()
       shade.material.dispose()
       rear.dispose()
       observer.disconnect()
-      world.children.forEach((child) => {
+      world.traverse((child) => {
         if (child instanceof T.InstancedMesh) child.dispose()
-        if (child instanceof T.Mesh) child.geometry.dispose()
+        if (child instanceof T.Mesh || child instanceof T.LineSegments) child.geometry.dispose()
       })
-      for (const mat of [sky.material, asphalt, grass]) {
-        mat.map?.dispose()
-        mat.dispose()
-      }
-      map.dispose()
-      material.dispose()
-      board.material.dispose()
+      sky.material.map?.dispose()
+      sky.material.dispose()
+      env.dispose()
+      sun.shadow.map?.dispose()
       renderer.dispose()
     },
   }
+}
+/** 차 둘레에만 내리는 비. 높이 12m짜리 무늬 두 벌을 이어 끝없이 떨어지게 한다. */
+function rainfall(count: number) {
+  const random = randomSource(3),
+    p: number[] = []
+  for (let i = 0; i < count; i++) {
+    const angle = random() * 6.283,
+      r = 1.6 + Math.sqrt(random()) * 16,
+      y = random() * 12
+    for (const lift of [0, 12]) {
+      const x = Math.cos(angle) * r,
+        z = Math.sin(angle) * r
+      p.push(x, y + lift - 6, z, x, y + lift - 5.62, z)
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  const lines = new T.LineSegments(
+    geo,
+    new T.LineBasicMaterial({ color: 0xdce6ee, transparent: true, opacity: 0.3, depthWrite: false }),
+  )
+  lines.frustumCulled = false
+  return lines
 }

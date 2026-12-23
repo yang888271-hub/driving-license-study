@@ -17,10 +17,12 @@ import {
   type Layout,
   type Config,
   type Track,
+  type Weather,
 } from '../core/track'
 import type { Sample } from '../core/run'
 import { Connect } from './Connect'
 import DevDrive from './DevDrive'
+import { WEATHER } from './Exam'
 
 function start(cfg: Config) {
   sessionStorage.setItem(
@@ -38,6 +40,7 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
   const [section, pick] = useState(-1)
   const [help, assist] = useState(true)
   const [voice, speak] = useState(true)
+  const [weather, forecast] = useState<Weather>('clear')
   const [inspection, check] = useState<string[]>([])
   const road = test === 'road'
   return (
@@ -102,6 +105,20 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
             </option>
           ))}
         </select>
+        <div className="flex gap-2">
+          {(Object.keys(WEATHER) as Weather[]).map((k) => (
+            <button key={k} className="pick flex-1" aria-pressed={weather === k} onClick={() => forecast(k)}>
+              {WEATHER[k]}
+            </button>
+          ))}
+        </div>
+        {weather !== 'clear' && (
+          <p className="text-sub text-sm">
+            {weather === 'rain'
+              ? '빗길은 정지거리가 길어지고 빨리 돌면 미끄러져요. 와이퍼를 켜고 간격을 넓히세요.'
+              : '전조등을 켜야 앞이 보여요. 마주 오는 차가 있으면 하향등으로 낮추세요.'}
+          </p>
+        )}
         {mode === 'practice' && (
           <select
             aria-label="연습 구간"
@@ -174,6 +191,7 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
               test,
               license,
               mode,
+              weather,
               section,
               voice,
               help: mode !== 'free' || help,
@@ -251,7 +269,18 @@ function Result({ id, tracks }: { id: number; tracks: Track[] }) {
   const again = (section: number) => start({ ...cfg, mode: 'practice', section })
   return (
     <Page title="시뮬레이션 결과" back={'/' + test}>
-      <section className="card grid gap-3">
+      <section className="card grid gap-3 relative overflow-hidden">
+        {cfg.mode === 'exam' && (
+          <span
+            aria-hidden="true"
+            className={
+              'absolute right-4 top-3 rotate-12 rounded-lg border-4 border-double px-3 py-1 text-xl font-extrabold opacity-60 ' +
+              (passed ? 'text-blue' : 'text-red')
+            }
+          >
+            {disqualified ? '실격' : passed ? '합격' : '불합격'}
+          </span>
+        )}
         <div className="flex gap-4 items-center">
           <ScoreSign score={score} passed={passed} />
           <div>
@@ -259,7 +288,7 @@ function Result({ id, tracks }: { id: number; tracks: Track[] }) {
               {disqualified ? '실격' : passed ? '합격' : '불합격'} · {log.course}
             </h2>
             <p>
-              {LICENSE[cfg.license].label} · {Math.floor(summary.duration)}초 {log.memo}
+              {LICENSE[cfg.license].label} · {WEATHER[cfg.weather ?? 'clear']} · {Math.floor(summary.duration)}초 {log.memo}
             </p>
           </div>
         </div>

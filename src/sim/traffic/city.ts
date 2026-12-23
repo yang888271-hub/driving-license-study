@@ -1,5 +1,16 @@
 import { signal, rng, type Config, type Track } from '../core/track'
-export type Actor = { kind: 'car' | 'person' | 'bus' | 'ambulance'; s: number; d: number; v: number }
+export type Look = 'sedan' | 'suv' | 'truck' | 'bus' | 'ambulance' | 'bike' | 'exam'
+export type Actor = {
+  kind: 'car' | 'person' | 'bus' | 'ambulance'
+  s: number
+  d: number
+  v: number
+  // 화면에 그릴 모양과 색 번호. 판정에는 쓰지 않는다.
+  look?: Look
+  tone?: number
+  braking?: boolean
+}
+const LOOKS: Look[] = ['sedan', 'suv', 'bike', 'truck', 'suv', 'sedan', 'truck', 'sedan']
 export const situations = [
   '긴급차가 접근합니다. 양보하세요',
   '통학버스 정지 · 일시정지하세요',
@@ -20,6 +31,8 @@ export function traffic(track: Track, cfg: Config, phase: number) {
     s: start + (i % 4) * 65 + 52,
     d: i < 4 ? 3.5 : -3.5,
     v: i < 4 ? 9 : -9,
+    look: LOOKS[i],
+    tone: i,
   }))
   const actors: Actor[] = []
   const timers = [0, 0, 0, 0]
@@ -67,6 +80,7 @@ export function traffic(track: Track, cfg: Config, phase: number) {
         Math.sqrt(6 * Math.max(0, gap - 1)),
       )
       const speed = Math.min(target, Math.abs(car.v) + dt * 2.1, Math.max(0, gap / dt))
+      car.braking = speed < Math.abs(car.v) - 0.005 || speed < 0.1
       car.v = dir * speed
       car.s += car.v * dt
       if (Math.abs(car.s - s) > 330 || car.s > track.length + 5 || car.s < -5) {
@@ -86,7 +100,7 @@ export function traffic(track: Track, cfg: Config, phase: number) {
       const time = (t + phase + index * 7) % 32
       if (Math.abs(s - u) > 120 || time < 1 || time > 13) continue
       for (let j = 0; j < 3; j++)
-        actors.push({ kind: 'person', s: u + 2.4 + j * 0.6, d: -6 + (time - 1) * 1.12 - j * 0.6, v: 0 })
+        actors.push({ kind: 'person', s: u + 2.4 + j * 0.6, d: -6 + (time - 1) * 1.12 - j * 0.6, v: 0, tone: j + index * 3 })
     }
     env.event = -1
     for (const i of selected) {
@@ -98,13 +112,16 @@ export function traffic(track: Track, cfg: Config, phase: number) {
       if (i === 0) actors.push({ kind: 'ambulance', s: u - 124 + elapsed * 17, d: 0, v: 17 })
       if (i === 1) actors.push({ kind: 'bus', s: u, d: 3.5, v: 0 })
       if (i === 2)
-        actors.push({ kind: 'car', s: u - 47 + elapsed * 9, d: 3.5 * Math.max(0, 1 - elapsed / 5), v: 9 })
+        actors.push({ kind: 'car', s: u - 47 + elapsed * 9, d: 3.5 * Math.max(0, 1 - elapsed / 5), v: 9, look: 'suv', tone: 2 })
       if (i === 3)
         actors.push({
           kind: 'car',
           s: u - 40 + Math.min(5, elapsed) * 8 + Math.max(0, elapsed - 10) * 10,
           d: 0,
           v: elapsed < 5 ? 8 : elapsed > 10 ? 10 : 0,
+          look: 'sedan',
+          tone: 6,
+          braking: elapsed > 4.6 && elapsed < 10,
         })
     }
     env.side = env.front = env.rear = Infinity

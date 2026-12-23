@@ -52,6 +52,7 @@ export function vehicle(license: License, x = 0) {
     v: 0,
     rpm: 0,
     stalled: false,
+    slip: false,
     base: license === '2a' ? 2.6 : 2.64,
   }
 }
@@ -68,7 +69,12 @@ export function shift(c: ControlState, gear: Gear) {
   return true
 }
 
-export function step(a: Vehicle, c: ControlState, height: Height) {
+// 타이어가 버티는 한계(m/s²). 마른 길은 페달이 내는 힘보다 크고, 젖은 길은 절반쯤이다.
+export const GRIP = { clear: 10, night: 10, rain: 4.8 }
+/** 지금 속도에서 끝까지 밟았을 때의 정지거리. 알아차리고 밟기까지 1초를 더한다. */
+export const stopping = (v: number, grip = GRIP.clear) => v + (v * v) / (2 * Math.min(7, grip))
+
+export function step(a: Vehicle, c: ControlState, height: Height, grip = GRIP.clear) {
   const manual = a.license === '1m'
   const cos = Math.cos(a.yaw),
     sin = Math.sin(a.yaw)
@@ -114,9 +120,15 @@ export function step(a: Vehicle, c: ControlState, height: Height) {
   }
   const free = a.v + (drive - 9.81 * Math.sin(a.pitch) - 0.003 * a.v * Math.abs(a.v)) * dt
   const held = c.parkingBrake || (!manual && c.selector === 'P')
-  const resistance = (held ? 10 : 8 * c.brake + 0.08) * dt
+  const braking = held ? 10 : 8 * c.brake + 0.08
+  const resistance = Math.min(braking, grip) * dt
   a.v = Math.sign(free) * Math.max(0, Math.abs(free) - resistance)
   a.x += a.v * cos * dt
   a.y += a.v * sin * dt
-  a.yaw += ((a.v * Math.tan((c.steer * 35 * Math.PI) / 180)) / a.base) * dt
+  // 접지 한계를 넘으면 핸들을 꺾은 만큼 돌지 못하고 바깥으로 밀린다.
+  const turn = (a.v * Math.tan((c.steer * 35 * Math.PI) / 180)) / a.base,
+    room = Math.sqrt(Math.max(0, grip ** 2 - Math.min(braking, grip * 0.9) ** 2)),
+    most = Math.abs(a.v) > 2 ? Math.max(room, grip * 0.45) / Math.abs(a.v) : Infinity
+  a.slip = Math.abs(a.v) > 2 && (Math.abs(turn) > most || braking > grip)
+  a.yaw += Math.max(-most, Math.min(most, turn)) * dt
 }

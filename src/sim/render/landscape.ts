@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Weather } from '../core/track'
 
 export function randomSource(seed: number) {
   return () => {
@@ -8,7 +9,7 @@ export function randomSource(seed: number) {
 }
 
 // 타일 경계가 이어지는 다중 해상도 노이즈.
-function noise(size: number, random: () => number) {
+export function noise(size: number, random: () => number) {
   const data = Float32Array.from({ length: size * size }, random)
   const at = (x: number, y: number) => data[(y % size) * size + (x % size)]
   const smooth = (x: number) => x * x * (3 - 2 * x)
@@ -25,82 +26,98 @@ function noise(size: number, random: () => number) {
   }
 }
 
-function surface(w: number, h: number) {
+
+const mood = {
+  clear: {
+    sky: ['#2f6fb4', '#6ea6d8', '#bcd6e8', '#dfe8ea'],
+    cloud: [250, 251, 253],
+    cover: 1.16,
+    hills: ['#a9b6c0', '#8d9ca4', '#76877f', '#5d7058'],
+    fog: 0xc6d5dd,
+    glow: 90,
+  },
+  rain: {
+    sky: ['#6d7a85', '#8a959d', '#a3acb2', '#b0b7bb'],
+    cloud: [148, 156, 163],
+    cover: 0.72,
+    hills: ['#98a3a9', '#84919a', '#6d7c80', '#59686a'],
+    fog: 0x9ba6ad,
+    glow: 0,
+  },
+  night: {
+    sky: ['#050912', '#0a1120', '#141d30', '#2a3144'],
+    cloud: [30, 36, 52],
+    cover: 1.25,
+    hills: ['#161d2b', '#111826', '#0c121d', '#080d15'],
+    fog: 0x111826,
+    glow: 0,
+  },
+}
+export const fogColor = (weather: Weather) => mood[weather].fog
+
+export function panorama(weather: Weather, mobile: boolean) {
+  const look = mood[weather],
+    random = randomSource(739)
+  const w = mobile ? 2048 : 4096,
+    h = w / 4,
+    k = h / 1024
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')!
-  const texture = new T.CanvasTexture(canvas)
-  texture.colorSpace = T.SRGBColorSpace
-  texture.wrapS = texture.wrapT = T.RepeatWrapping
-  return { ctx, texture }
-}
-
-export function terrainMap(road: boolean) {
-  const random = randomSource(road ? 71 : 43)
-  const { ctx, texture } = surface(512, 512)
-  const image = ctx.createImageData(512, 512)
-  const broad = noise(6, random),
-    fine = noise(53, random)
-  for (let i = 0; i < 512 * 512; i++) {
-    const u = (i % 512) / 512,
-      v = Math.floor(i / 512) / 512
-    const n = (random() - 0.5) * (road ? 57 : 80) + (broad(u, v) - 0.5) * 22 + (fine(u, v) - 0.5) * 24
-    const rut = Math.cos((u - 0.5) * Math.PI * 8)
-    const tone = road ? 84 + n - 5 * rut : 125 + n
-    image.data.set(
-      road ? [tone - 4, tone, tone + 5, 255] : [tone * 0.86, tone * 1.19, tone * 0.46, 255],
-      i * 4,
-    )
-  }
-  ctx.putImageData(image, 0, 0)
-  texture.anisotropy = 8
-  return texture
-}
-
-export function panorama() {
-  const random = randomSource(739)
-  const w = 4096,
-    h = 1024
-  const { ctx, texture } = surface(w, h)
-  const gradient = ctx.createLinearGradient(0, 110, 0, 540)
-  gradient.addColorStop(0, '#2679c7')
-  gradient.addColorStop(0.55, '#77c2fa')
-  gradient.addColorStop(1, '#fff8df')
+  const gradient = ctx.createLinearGradient(0, 0, 0, 512 * k)
+  look.sky.forEach((c, i) => gradient.addColorStop([0, 0.45, 0.82, 1][i], c))
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, w, h)
-  const octaves = [12, 24, 48, 96, 192, 384].map((size) => noise(size, random))
-  const pixels = ctx.getImageData(0, 0, w, 512)
-  for (let y = 0; y < 512; y++) {
+  const octaves = [10, 21, 43, 88, 180, 370].map((size) => noise(size, random))
+  const half = Math.floor(h / 2),
+    pixels = ctx.getImageData(0, 0, w, half)
+  for (let y = 0; y < half; y++) {
+    // 지평선에 가까울수록 구름이 얇고 납작하게 겹쳐 보인다.
+    const lift = 1 - y / half,
+      stretch = 0.35 + 0.65 * lift
     for (let x = 0; x < w; x++) {
       let density = 0
-      for (let i = 0; i < octaves.length; i++) density += octaves[i](x / w, y / 1500) * 0.56 ** i
-      const alpha = T.MathUtils.clamp((density - 1.14) * 3, 0, 1) * 0.88
-      const glow = 115 * Math.exp(-((x - 2510) ** 2 + (y - 294) ** 2) / 48000)
-      for (let c = 0; c < 3; c++) {
-        const j = (y * w + x) * 4 + c
-        pixels.data[j] += alpha * (253 - pixels.data[j]) + glow * (1 - 0.32 * c)
-      }
+      for (let i = 0; i < octaves.length; i++)
+        density += octaves[i](x / w, ((y / half) * 0.36) / stretch) * 0.55 ** i
+      const alpha = T.MathUtils.clamp((density - look.cover) * 2.6, 0, 1) * (0.35 + 0.6 * lift)
+      // 구름 아래쪽은 조금 어둡게
+      const shade = 1 - T.MathUtils.clamp((density - look.cover - 0.22) * 0.55, 0, 0.24)
+      const glow = look.glow * Math.exp(-((x / k - 2510) ** 2 + (y / k - 250) ** 2) / 60000)
+      const j = (y * w + x) * 4
+      for (let c = 0; c < 3; c++)
+        pixels.data[j + c] += alpha * (look.cloud[c] * shade - pixels.data[j + c]) + glow * (1 - 0.3 * c)
+      if (weather === 'night' && random() > 0.9994 && alpha < 0.1) pixels.data.fill(190, j, j + 3)
     }
   }
   ctx.putImageData(pixels, 0, 0)
-  for (const [layer, color] of ['#a1bbcc', '#799bb0', '#507f88', '#345f62'].entries()) {
-    ctx.fillStyle = color
+  const haze = '#' + new T.Color(look.fog).getHexString()
+  for (const [layer, color] of look.hills.entries()) {
+    const base = (428 + layer * 22) * k
+    const fade = ctx.createLinearGradient(0, base - 40 * k, 0, 516 * k)
+    fade.addColorStop(0, color)
+    fade.addColorStop(1, haze)
+    ctx.fillStyle = fade
     ctx.beginPath()
     ctx.moveTo(0, h)
     for (let i = 0; i <= w; i++) {
-      let y = 407 + layer * 30
+      let y = base
       octaves.forEach((n, j) => {
-        y += (n(i / w, layer * 0.18) - 0.5) * 100 * 0.56 ** j
+        y += (n(i / w, layer * 0.21 + 0.03) - 0.5) * 120 * k * 0.5 ** j
       })
-      ctx.lineTo(i, y - random() * (layer + 1))
+      // 가까운 산은 나무 윤곽이 보이게
+      ctx.lineTo(i, y - (layer > 1 ? random() * 3 * k : 0))
     }
     ctx.lineTo(w, h)
     ctx.fill()
   }
-  texture.wrapT = T.ClampToEdgeWrapping
+  ctx.fillStyle = haze
+  ctx.fillRect(0, 513 * k, w, h)
+  const texture = new T.CanvasTexture(canvas)
+  texture.colorSpace = T.SRGBColorSpace
+  texture.wrapS = T.RepeatWrapping
   const sky = new T.Mesh(
-    new T.CylinderGeometry(400, 400, 628, 128, 1, true),
+    new T.CylinderGeometry(400, 400, 628, 96, 1, true),
     new T.MeshBasicMaterial({ map: texture, side: T.BackSide, fog: false, depthWrite: false }),
   )
   sky.renderOrder = -1

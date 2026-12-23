@@ -2,7 +2,9 @@ import type spec from '../../../public/data/sim/skill_course_01.json'
 import type { License, TestKind } from '../../lib/types'
 export type Layout = typeof spec
 export type Point = { x: number; y: number; yaw: number }
+export type Weather = 'clear' | 'rain' | 'night'
 export type Config = {
+  weather?: Weather
   help?: boolean
   test: TestKind
   mode: 'exam' | 'practice' | 'free'
@@ -119,7 +121,18 @@ export function skillTrack(data: Layout) {
     limit: (shape.length * 3.6) / 15 + 460,
   }
 }
-export type Track = ReturnType<typeof skillTrack> & { city?: City; route?: Route }
+export type Track = ReturnType<typeof skillTrack> & { city?: City; route?: Route; yard?: boolean; bumps?: number[] }
+/** 출발 연습장: 평지와 12% 오르막만 있는 곧은 길 */
+export function yardTrack(height: (x: number, y: number) => number) {
+  return {
+    ...path([[900, 0]], { x: -450, y: 0, yaw: 0 }),
+    height,
+    data: {},
+    stop: [],
+    sections: [],
+    yard: true,
+  } as unknown as Track
+}
 export function signal(t: number, phase: number, period = 32) {
   return (t + phase) % period < 15
 }
@@ -146,6 +159,8 @@ export function roadTrack(data: Layout, city: City, route: Route): Track {
     ...shape,
     city,
     route,
+    // 어린이보호구역 과속방지턱
+    bumps: [city.zone[0] + 55, city.zone[0] + 185],
     height: () => 0,
     sections: city.practice.map(([label, start, end]) => ({
       label: String(label),

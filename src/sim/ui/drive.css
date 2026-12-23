@@ -127,11 +127,18 @@ body:has(.drive) {
   inset: auto 0 0;
   height: calc(var(--b) + 184px);
   text-align: center;
-  background: linear-gradient(#324254, #111e2e 18%, #060e18);
-  border-top: 4px solid #566778;
-  border-radius: 12% 12% 0 0;
-  padding-top: 12px;
-  box-shadow: 0 -6px 22px #0003;
+  background:
+    linear-gradient(#0000, #0007 70%),
+    repeating-radial-gradient(circle at 30% 20%, #ffffff05 0 1px, #0000 1px 3px),
+    linear-gradient(#4b4f54, #2a2d31 12%, #1b1d20 60%, #101113);
+  border-top: 2px solid #6b7076;
+  border-radius: 50% 50% 0 0 / 14px 14px 0 0;
+  padding-top: 10px;
+  box-shadow: 0 -5px 18px #0005;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
   pointer-events: none;
 }
 .drive .readings {
@@ -153,20 +160,6 @@ body:has(.drive) {
   font-size: 38px;
   line-height: 1;
   min-width: 3ch;
-}
-.drive .tach {
-  height: 6px;
-  background: #354459;
-  width: min(330px, 36cqw);
-  margin: 9px auto;
-  border-radius: 4px;
-  overflow: hidden;
-}
-.drive .tach i {
-  height: 100%;
-  display: block;
-  background: linear-gradient(to right, #7fe5d1 83.33%, #ff6e64 83.33%);
-  background-size: min(330px, 36cqw) 100%;
 }
 .drive .details {
   color: #b8cce2;
@@ -355,9 +348,16 @@ body:has(.drive) {
   .drive .readings b {
     font-size: 22px;
   }
-  .drive .tach {
-    margin: 3px auto;
-    height: 4px;
+  .drive .lamps {
+    height: 17px;
+    gap: 5px;
+  }
+  .drive .lamps svg {
+    width: 13px;
+  }
+  .drive .dial {
+    height: 74px;
+    margin-top: 0;
   }
   .drive .details {
     margin: 0;
@@ -419,7 +419,7 @@ body:has(.drive) {
   left: 0;
   width: 22%;
   height: 4%;
-  background: linear-gradient(#9bafc3, #324456);
+  background: linear-gradient(#5a5e63, #2e3135);
   border-radius: 0 100% 0 0;
 }
 .drive .glass:after {
@@ -441,14 +441,6 @@ body:has(.drive) {
 }
 .drive .glass i + i {
   left: 68%;
-}
-.drive.wiping .glass i {
-  animation: wipe 1.6s infinite ease-in-out;
-}
-@keyframes wipe {
-  50% {
-    transform: rotate(-100deg);
-  }
 }
 @container (height < 590px) or (width < 930px) {
   .drive .glass {
@@ -503,4 +495,175 @@ body:has(.drive) {
 }
 .drive.crash canvas {
   filter: brightness(0.15);
+}
+
+.drive .cluster {
+  min-width: min(330px, 38cqw);
+}
+.drive .dial {
+  height: 122px;
+  flex: none;
+}
+.drive .needle {
+  transform-origin: 60px 60px;
+  transform: rotate(-120deg);
+}
+.drive .lamps {
+  display: flex;
+  justify-content: center;
+  gap: 11px;
+  height: 25px;
+  align-items: center;
+}
+.drive .lamps i {
+  color: #ffffff1c;
+  line-height: 0;
+}
+.drive .lamps .on {
+  color: #ff5b4d;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.drive .lamps .on:is([data-lamp='low'], [data-lamp='wiper']) {
+  color: #58e08a;
+}
+.drive .lamps .on[data-lamp='high'] {
+  color: #5aa9ff;
+}
+.drive .lamps .on[data-lamp='engine'] {
+  color: #ffb22e;
+}
+.drive .glass canvas {
+  position: absolute;
+  inset: 0;
+}
+.drive .glass i {
+  z-index: 1;
+}
+.drive .terminal {
+  position: absolute;
+  top: calc(var(--t) + var(--mirror) / 2 + 10px);
+  left: var(--l);
+  display: grid;
+  gap: 1px;
+  min-width: 128px;
+  padding: 7px 11px;
+  background: #0b0f13f2;
+  border: 2px solid #4b5258;
+  border-radius: 9px;
+  color: #aeb9c2;
+  font-size: 12px;
+}
+.drive .terminal span {
+  color: #ffb21e;
+  font-size: 21px;
+  line-height: 1.15;
+}
+.drive .terminal small {
+  color: #8df0b0;
+}
+.drive .terminal em {
+  position: absolute;
+  right: 8px;
+  top: 27px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #2b1213;
+  color: #7d4a4a;
+  font-style: normal;
+}
+.drive.alarm .terminal em {
+  background: #ff2f26;
+  color: #fff;
+  animation: siren 0.34s infinite steps(2);
+}
+.drive.alarm aside {
+  background: #b3161bf0;
+  font-size: clamp(18px, 2.4cqw, 34px);
+}
+@keyframes siren {
+  50% {
+    background: #5c1012;
+  }
+}
+.drive article section.ticket {
+  width: min(100%, 460px);
+  background: #f6f3ea;
+  color: #1e242a;
+  border: 0;
+  border-top: 9px solid #17508f;
+  text-align: center;
+  padding: 14px 22px;
+}
+.drive .ticket h2 {
+  margin: 0 0 6px;
+}
+.drive .ticket dl {
+  border-block: 1px dashed #9aa0a4;
+  padding: 5px 0;
+}
+.drive .ticket dl div {
+  display: flex;
+  justify-content: space-between;
+  line-height: 1.75;
+}
+.drive .ticket dt {
+  color: #5f686f;
+}
+.drive .ticket p {
+  color: #3b444b;
+  margin: 7px 0;
+  line-height: 1.5;
+}
+.drive .ticket button {
+  width: 100%;
+  background: #17508f;
+  color: #fff;
+}
+.drive .verdict {
+  background: #0a1420b0;
+}
+.drive .verdict section {
+  text-align: center;
+  width: min(100%, 420px);
+}
+.drive .verdict h2 {
+  font-size: 58px;
+  line-height: 1.2;
+  margin: 4px 0;
+  color: #ff7a70;
+}
+.drive .verdict h2.pass {
+  color: #6fe3a4;
+}
+@container (height < 590px) or (width < 930px) {
+  .drive .dash {
+    gap: 4px;
+  }
+  .drive .dial {
+    height: 72px;
+  }
+  .drive .cluster {
+    min-width: 0;
+  }
+  .drive .terminal {
+    min-width: 104px;
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+  .drive .terminal span {
+    font-size: 15px;
+  }
+  .drive .terminal em {
+    top: 18px;
+  }
+  .drive .boarding {
+    padding-top: var(--t);
+  }
+  .drive .lamps {
+    height: 17px;
+    gap: 5px;
+  }
+}
+.drive aside:empty {
+  display: none;
 }

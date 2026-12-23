@@ -1,7 +1,67 @@
 import { useState, type MouseEvent, type PointerEvent } from 'react'
-import { ArrowBigLeft, ArrowBigRight, TriangleAlert, Settings2 } from 'lucide-react'
+import {
+  ArrowBigLeft,
+  ArrowBigRight,
+  BatteryWarning,
+  CircleParking,
+  DoorOpen,
+  Lightbulb,
+  Settings2,
+  Sun,
+  TriangleAlert,
+  UserRoundX,
+  Wind,
+  Wrench,
+} from 'lucide-react'
 import { selectors } from '../core/vehicle'
 
+const LAMPS = [
+  ['belt', '안전띠', UserRoundX],
+  ['park', '주차브레이크', CircleParking],
+  ['battery', '충전', BatteryWarning],
+  ['engine', '엔진', Wrench],
+  ['door', '문 열림', DoorOpen],
+  ['low', '하향등', Lightbulb],
+  ['high', '상향등', Sun],
+  ['wiper', '와이퍼', Wind],
+] as const
+/** 바늘 계기. 왼쪽 아래(-120°)에서 오른쪽 아래(120°)까지 돈다. */
+function Dial({ max, step, red, unit, name }: { max: number; step: number; red?: number; unit: string; name: string }) {
+  const at = (v: number, r: number) => {
+    const t = ((-120 + (240 * v) / max) * Math.PI) / 180
+    return [60 + r * Math.sin(t), 60 - r * Math.cos(t)]
+  }
+  const marks = Array.from({ length: (max / step) * 2 + 1 }, (_, i) => (i * step) / 2)
+  return (
+    <svg className={'dial ' + name} viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="57" fill="#0a0d11" stroke="#5e666e" strokeWidth="1.5" />
+      <circle cx="60" cy="60" r="53" fill="none" stroke="#1d242c" strokeWidth="5" />
+      {marks.map((v, i) => {
+        const [x, y] = at(v, 52),
+          [p, q] = at(v, i % 2 ? 48 : 44),
+          [m, n] = at(v, 34)
+        const color = red !== undefined && v >= red ? '#ff5b4d' : '#dfe6ec'
+        return (
+          <g key={v}>
+            <path d={`M${x} ${y}L${p} ${q}`} stroke={color} strokeWidth={i % 2 ? 1 : 2} />
+            {i % 2 === 0 && (
+              <text x={m} y={n + 3.6} fill={color} fontSize="10.5" textAnchor="middle">
+                {v}
+              </text>
+            )}
+          </g>
+        )
+      })}
+      <text x="60" y="86" fill="#93a0ab" fontSize="8.5" textAnchor="middle">
+        {unit}
+      </text>
+      <g data-field={name} className="needle">
+        <path d="M58.6 68 L59.4 13 H60.6 L61.4 68Z" fill="#ff6a3d" />
+      </g>
+      <circle cx="60" cy="60" r="6.5" fill="#2b3138" stroke="#596068" />
+    </svg>
+  )
+}
 export function Cockpit({ manual, action }: { manual: boolean; action: (code: string) => void }) {
   const [menu, open] = useState('')
   // 두 번째 손가락은 브라우저가 click을 생략할 수 있다.
@@ -23,36 +83,71 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
   return (
     <>
       <div className="dash">
-        <div className="readings">
-          <strong data-field="gear" />
-          <b data-field="speed" /> km/h <span data-field="rpm" />
+        <Dial max={6} step={1} red={4} unit="×1000" name="rpmNeedle" />
+        <div className="cluster">
+          <div className="readings">
+            <strong data-field="gear" />
+            <b data-field="speed" /> km/h <span data-field="rpm" />
+          </div>
+          <div className="lamps">
+            {LAMPS.map(([key, label, Icon]) => (
+              <i key={key} data-lamp={key} title={label}>
+                <Icon size={17} />
+              </i>
+            ))}
+          </div>
+          <div data-field="status" />
+          <div className="details">
+            <span data-field="grade" />　<span data-field="steer" />　<span data-field="checks" />
+          </div>
         </div>
-        <div className="tach">
-          <i data-field="tach" />
-        </div>
-        <div data-field="status" />
-        <div className="details">
-          <span data-field="grade" />　<span data-field="steer" />　<span data-field="checks" />
-        </div>
+        <Dial max={140} step={20} unit="km/h" name="speedNeedle" />
       </div>
       <div className="wheel" data-input="wheel" aria-label="핸들">
         <svg viewBox="0 0 200 200" data-field="wheel">
-          <circle cx="100" cy="100" r="80" fill="none" stroke="#0a1019" strokeWidth="23" />
-          <circle cx="100" cy="100" r="81" fill="none" stroke="#374151" strokeWidth="13" />
+          <defs>
+            <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#565b61" />
+              <stop offset=".45" stopColor="#2a2d31" />
+              <stop offset="1" stopColor="#15171a" />
+            </linearGradient>
+            <radialGradient id="pad" cx=".5" cy=".3" r=".8">
+              <stop offset="0" stopColor="#44484d" />
+              <stop offset="1" stopColor="#1c1e21" />
+            </radialGradient>
+          </defs>
           <path
-            d="M20 90 L180 90 L180 104 L124 120 L110 180 H90 L76 120 L20 104Z"
-            fill="#526274"
-            stroke="#101823"
-            strokeWidth="5"
+            d="M22 88 Q60 94 72 84 H128 Q140 94 178 88 L178 108 Q140 112 130 128 L112 178 H88 L70 128 Q60 112 22 108Z"
+            fill="url(#pad)"
+            stroke="#0c0d0f"
+            strokeWidth="2"
           />
-          <circle cx="100" cy="102" r="33" fill="#1a2535" stroke="#8293a6" strokeWidth="3" />
-          <path d="M89 103H111 M96 96H104" stroke="#adc3d6" strokeWidth="4" />
-          <path d="M100 9 V31" stroke="#ffbc45" strokeWidth="8" />
+          <path d="M93 134 L95 172 H105 L107 134Z" fill="#8b9095" opacity=".5" />
+          <circle cx="100" cy="100" r="82" fill="none" stroke="#08090a" strokeWidth="21" />
+          <circle cx="100" cy="100" r="82" fill="none" stroke="url(#rim)" strokeWidth="18" />
+          <circle cx="100" cy="100" r="86" fill="none" stroke="#fff" strokeWidth="1.5" opacity=".13" />
+          <circle
+            cx="100"
+            cy="100"
+            r="75"
+            fill="none"
+            stroke="#a5aab0"
+            strokeWidth="1.1"
+            strokeDasharray="3 3"
+            opacity=".5"
+          />
+          <rect x="71" y="80" width="58" height="46" rx="17" fill="url(#pad)" stroke="#0b0c0d" strokeWidth="1.5" />
+          <path d="M80 91 Q100 84 120 91" stroke="#fff" opacity=".16" fill="none" strokeWidth="2" />
+          <path d="M88 105 Q88 97 95 97 L98 101 V109 L95 113 Q88 113 88 105Z M103 100 Q107 105 103 110 M108 97 Q114 105 108 113" stroke="#9ba1a7" strokeWidth="2" fill="none" />
+          <path d="M100 9 V28" stroke="#d9a441" strokeWidth="6" />
           {[0, 1].map((i) => (
             <g key={i} transform={i ? 'translate(200 0) scale(-1 1)' : ''}>
-              <rect x="3" y="67" width="31" height="45" rx="14" fill="#da9572" />
-              <rect x="6" y="65" width="28" height="36" rx="13" fill="#f4ba92" />
-              <rect x="22" y="78" width="16" height="28" rx="8" fill="#ffcca4" />
+              <path d="M2 96 Q0 70 14 66 Q30 62 34 74 L34 104 Q28 116 14 114 Q4 112 2 96Z" fill="#c98d68" />
+              <path d="M4 92 Q3 71 15 67 Q28 64 32 74 L31 98 Q24 107 14 105 Q5 103 4 92Z" fill="#e2ac86" />
+              {[76, 85, 94].map((y) => (
+                <path key={y} d={`M9 ${y} Q19 ${y - 4} 31 ${y}`} stroke="#b57a56" strokeWidth="1.6" fill="none" />
+              ))}
+              <path d="M27 69 Q42 74 40 87 Q38 92 33 89 Q31 80 24 78Z" fill="#edbd98" stroke="#b57a56" strokeWidth=".8" />
             </g>
           ))}
         </svg>
@@ -99,6 +194,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
                   ['KeyF', '전조등'],
                   ['KeyT', '와이퍼'],
                   ['KeyO', '차문'],
+                  ['KeyG', '경적'],
                 ].map(([id, label]) => (
                   <button
                     key={id}

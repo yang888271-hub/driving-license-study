@@ -1,0 +1,62 @@
+import { LICENSE } from '../../lib/exam'
+import type { Session } from '../session'
+
+export const WEATHER = { clear: '맑은 낮', rain: '비', night: '밤' }
+/** 응시번호와 차량은 주행마다 정해지는 가상의 값이다. */
+export function ticket(cfg: Session['cfg']) {
+  return { number: String(1000 + (cfg.seed % 9000)), car: (cfg.seed % 12) + 1 + '호차' }
+}
+export function Boarding({ session: { cfg, track }, board }: { session: Session; board: () => void }) {
+  const { number, car } = ticket(cfg)
+  const rows = [
+    ['응시번호', number],
+    ['종별', LICENSE[cfg.license].label],
+    ['차량', car],
+    ['코스', track.route ? track.route.name + ' 노선' : '장내 1코스'],
+    ['날씨', WEATHER[cfg.weather ?? 'clear']],
+  ]
+  return (
+    <article className="boarding">
+      <section className="ticket">
+        <small>가상 운전면허시험장</small>
+        <h2>{cfg.test === 'road' ? '도로주행시험' : '장내기능시험'} 응시표</h2>
+        <dl>
+          {rows.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          {number}번 응시자는 {car}에 탑승해 주세요. 탑승하면 안내에 따라 안전띠를 매고 시동을 거세요.
+        </p>
+        <button onClick={board}>탑승하기</button>
+      </section>
+    </article>
+  )
+}
+export function Terminal({ session: { cfg } }: { session: Session }) {
+  const { number, car } = ticket(cfg)
+  return (
+    <div className="terminal">
+      <b>
+        {car} · {number}
+      </b>
+      <span data-field="clock">00:00</span>
+      <small data-field="place" />
+      <em>돌발</em>
+    </div>
+  )
+}
+export function Verdict({ text }: { text: string }) {
+  return (
+    <article className="verdict" role="status">
+      <section>
+        <small>시험 결과</small>
+        <h2 className={text === '합격' ? 'pass' : ''}>{text}</h2>
+        <p>{text === '합격' ? '수고하셨습니다. 안전하게 하차해 주세요.' : '하차 후 결과지에서 감점 이유를 확인하세요.'}</p>
+      </section>
+    </article>
+  )
+}

@@ -1,0 +1,164 @@
+import * as T from 'three'
+import { noise, randomSource } from './landscape'
+import type { Weather } from '../core/track'
+
+export function painted(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void, color = true) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  draw(canvas.getContext('2d')!)
+  const map = new T.CanvasTexture(canvas)
+  if (color) map.colorSpace = T.SRGBColorSpace
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.anisotropy = 8
+  return map
+}
+/** 평균이 0.5인 무늬. 색은 물체가 정하고, 무늬는 밝기만 바꾼다. */
+function detail(kind: 'asphalt' | 'grass' | 'concrete' | 'paving') {
+  const size = 512,
+    random = randomSource({ asphalt: 71, grass: 43, concrete: 19, paving: 87 }[kind])
+  const broad = noise(5, random),
+    mid = noise(22, random),
+    fine = noise(120, random)
+  return painted(
+    size,
+    size,
+    (ctx) => {
+      const image = ctx.createImageData(size, size)
+      for (let i = 0; i < size * size; i++) {
+        const x = i % size,
+          y = Math.floor(i / size),
+          u = x / size,
+          v = y / size
+        const b = broad(u, v) - 0.5,
+          m = mid(u, v) - 0.5,
+          f = fine(u, v) - 0.5,
+          r = random() - 0.5
+        let tone = 128
+        if (kind === 'asphalt') {
+          // 골재 알갱이와 가는 균열
+          tone += r * 62 + f * 34 + m * 14 + b * 26
+          if (random() > 0.985) tone += 46
+          if (Math.abs(mid(u, v) - 0.5) < 0.006 && b > 0.12) tone -= 42
+        } else if (kind === 'grass') tone += r * 52 + f * 78 + m * 46 + b * 30
+        else if (kind === 'concrete') tone += r * 16 + f * 12 + m * 14 + b * 26
+        else {
+          // 가로 32, 세로 16칸짜리 보도블록을 엇갈려 놓는다.
+          const row = Math.floor(y / 32),
+            col = Math.floor((x + (row % 2) * 32) / 64)
+          const edge = y % 32 < 2 || (x + (row % 2) * 32) % 64 < 2
+          tone += (((row * 31 + (col % 8) * 17) % 7) - 3) * 6 + r * 18 + b * 14 - (edge ? 46 : 0)
+        }
+        image.data.set([tone, tone, tone, 255], i * 4)
+      }
+      ctx.putImageData(image, 0, 0)
+    },
+    false,
+  )
+}
+/** 월드 좌표로 무늬를 입혀서, 길이가 다른 조각을 이어도 무늬가 끊기지 않게 한다. */
+function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
+  material: M,
+  map: T.Texture,
+  scale: number,
+  wear = 0,
+) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.detailMap2 = { value: map }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 groundPos = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          groundPos = instanceMatrix * groundPos;
+        #endif
+        vGround = (modelMatrix * groundPos).xyz;`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nuniform sampler2D detailMap2;')
+      .replace(
+        '#include <map_fragment>',
+        `vec2 groundUv = vGround.xz + vec2(vGround.y * 0.7);
+        float near = texture2D(detailMap2, groundUv * ${scale.toFixed(3)}).r;
+        float far = texture2D(detailMap2, groundUv.yx * ${(scale * 0.137).toFixed(4)}).r;
+        diffuseColor.rgb *= near * 2.0 * mix(0.72, 1.28, far);
+        ${wear ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1), smoothstep(${(1 - wear).toFixed(2)}, 1.0, near * 0.7 + far * 0.62));` : ''}`,
+      )
+  }
+  material.customProgramCacheKey = () => `ground-${scale}-${wear}`
+  return material
+}
+export type Surface = 'asphalt' | 'grass' | 'concrete' | 'paving' | 'paint' | 'plain'
+export function surfaces(weather: Weather) {
+  const wet = weather === 'rain'
+  const maps = {
+    asphalt: detail('asphalt'),
+    grass: detail('grass'),
+    concrete: detail('concrete'),
+    paving: detail('paving'),
+  }
+  // 젖은 노면은 어둡고 하늘을 비춘다.
+  const materials: Record<Surface, T.Material> = {
+    asphalt: ground(
+      new T.MeshStandardMaterial({
+        roughness: wet ? 0.24 : 0.93,
+        metalness: wet ? 0.12 : 0,
+        color: wet ? 0x7d8288 : 0xffffff,
+        envMapIntensity: wet ? 1.5 : 0.4,
+      }),
+      maps.asphalt,
+      0.42,
+    ),
+    grass: ground(new T.MeshLambertMaterial({ color: wet ? 0xb0b8a8 : 0xffffff }), maps.grass, 0.31),
+    concrete: ground(new T.MeshLambertMaterial(), maps.concrete, 0.36),
+    paving: ground(new T.MeshLambertMaterial({ color: wet ? 0xa5a9ad : 0xffffff }), maps.paving, 0.26),
+    paint: ground(
+      new T.MeshStandardMaterial({ roughness: wet ? 0.3 : 0.75, envMapIntensity: 0.4 }),
+      maps.asphalt,
+      0.42,
+      0.16,
+    ),
+    plain: new T.MeshLambertMaterial(),
+  }
+  return {
+    materials,
+    dispose() {
+      for (const m of Object.values(maps)) m.dispose()
+      for (const m of Object.values(materials)) m.dispose()
+    },
+  }
+}
+/** 같은 모양을 한 번에 그리는 묶음 */
+export function batcher(world: T.Scene) {
+  const groups = new Map<string, { geo: T.BufferGeometry; mat: T.Material; items: [T.Matrix4, T.Color][]; cast: boolean }>()
+  const meshes: T.InstancedMesh[] = []
+  return {
+    add(geo: T.BufferGeometry, mat: T.Material, matrix: T.Matrix4, color: T.ColorRepresentation, cast = false) {
+      const key = geo.uuid + mat.uuid + cast
+      if (!groups.has(key)) groups.set(key, { geo, mat, items: [], cast })
+      groups.get(key)!.items.push([matrix, new T.Color(color)])
+    },
+    build() {
+      for (const { geo, mat, items, cast } of groups.values()) {
+        const mesh = new T.InstancedMesh(geo, mat, items.length)
+        items.forEach(([m, c], i) => {
+          mesh.setMatrixAt(i, m)
+          mesh.setColorAt(i, c)
+        })
+        mesh.castShadow = cast
+        mesh.receiveShadow = true
+        world.add(mesh)
+        meshes.push(mesh)
+      }
+      groups.clear()
+    },
+    dispose() {
+      for (const mesh of meshes) {
+        mesh.geometry.dispose()
+        mesh.dispose()
+      }
+    },
+  }
+}

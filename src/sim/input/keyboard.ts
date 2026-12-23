@@ -62,9 +62,11 @@ export function keyboard(manual: boolean) {
     if (manual && !locked && touch.clutch === undefined)
       c.clutch = Math.max(0, Math.min(1, c.clutch + dt * (held.has('Space') ? 1 / 0.15 : -1 / 1.2)))
     const turn = Number(held.has('KeyD')) - Number(held.has('KeyA'))
-    if (turn) c.steer = Math.max(-1, Math.min(1, c.steer + turn * dt))
+    // 빠를수록 핸들이 무거워지고, 놓으면 더 힘차게 가운데로 돌아온다.
+    const pace = Math.abs(v)
+    if (turn) c.steer = Math.max(-1, Math.min(1, c.steer + (turn * dt) / (1 + 0.6 * Math.min(2, pace / 14) ** 2)))
     else if (!drag.wheel && Math.abs(v) * 3.6 >= 5)
-      c.steer = Math.sign(c.steer) * Math.max(0, Math.abs(c.steer) - dt * 0.5)
+      c.steer = Math.sign(c.steer) * Math.max(0, Math.abs(c.steer) - dt * (0.5 + pace * 0.025))
     tick++
     const g = c.gaze
     const side = held.has('ArrowLeft') ? 'left' : held.has('ArrowRight') ? 'right' : null

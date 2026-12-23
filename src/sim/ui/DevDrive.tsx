@@ -6,13 +6,15 @@ import { Pause } from 'lucide-react'
 import { LICENSE } from '../../lib/exam'
 import { Cockpit } from './Cockpit'
 import { Options, defaults, fullscreen } from './Options'
+import { Boarding, Terminal, Verdict } from './Exam'
+import { windshield } from '../render/wet'
 import { readPad, loadPad } from '../input/gamepad'
 import { tiltSensor } from '../input/tilt'
 import { pointers } from '../input/pointer'
 import { tutorial, instruction } from '../core/tutorial'
 import { selectors, type Mirror } from '../core/vehicle'
 import { useData } from '../../ui/data'
-import { hill, step, vehicle } from '../core/vehicle'
+import { hill, step, stopping, vehicle } from '../core/vehicle'
 import { fixedLoop } from '../core/loop'
 import { keyboard } from '../input/keyboard'
 import { scene } from '../render/scene'
@@ -77,19 +79,30 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       screen.orientation?.unlock?.()
     }
   }, [])
+  // 실전은 응시표를 확인하고 탑승해야 시작한다.
+  const [boarded, enter] = useState(replay || session?.cfg.mode !== 'exam')
+  const aboard = useRef(boarded)
+  const board = useRef(() => {})
+  const [verdict, announce] = useState('')
   const manual = LICENSE[license].manual
   useEffect(() => {
     if (failed) return
     const host = root.current!
     const canvas = host.querySelector('canvas')!
     let run =
-      session && (!intro || replay) ? driver(session, criteria[session.cfg.test].items, replay) : undefined
+      session && (!intro || replay)
+        ? driver(session, criteria[session.cfg.test].items, replay, criteria[session.cfg.test].meta.passScore)
+        : undefined
     const pad = loadPad()
     const audioEngine = sound()
     const enable = () => {
       if (session?.cfg.voice && !replay) audioEngine.enable()
     }
-    const view = scene(canvas, run ? session?.track : undefined)
+    const view = scene(canvas, run ? session?.track : undefined, {
+      weather: session?.cfg.weather ?? 'clear',
+      sedan: license === '2a',
+      examiner: !!session?.track.city,
+    })
     if (!view) {
       fail(true)
       return
@@ -104,7 +117,12 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       steer = field('steer')
     const pedals = host.querySelectorAll<HTMLElement>('.pedal')
     const wheel = field('wheel'),
-      tach = field('tach'),
+      needles = [field('speedNeedle'), field('rpmNeedle')],
+      lamps = host.querySelectorAll<HTMLElement>('[data-lamp]'),
+      clock = field('clock'),
+      place = field('place'),
+      glass = windshield(host.querySelector('.glass')!),
+      raining = session?.cfg.weather === 'rain',
       checks = field('checks')
     const left = field('left'),
       right = field('right'),
@@ -119,7 +137,9 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
     seekTo.current = (t) => {
       if (run) run.flags.seek = t
     }
-    let audio: AudioContext | undefined
+    let bumped = 0,
+      alarmed = false,
+      crashed = false
     let frame = 0,
       last = performance.now(),
       warning = '',
@@ -143,6 +163,12 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       clearInput()
       host.classList.remove('wiping')
       last = performance.now()
+    }
+    board.current = () => {
+      last = performance.now()
+      if (!session?.cfg.voice) return
+      audioEngine.enable()
+      audioEngine.play('chime')
     }
     togglePause.current = () => {
       if (run?.exam && !replay && !stopped) {
@@ -174,11 +200,11 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         togglePause.current()
         return
       }
-      if (stopped || host.classList.contains('upright') || replay) return
+      if (stopped || !aboard.current || host.classList.contains('upright') || replay) return
       command(e.code)
     }
     action.current = (code) => {
-      if (!stopped) {
+      if (!stopped && aboard.current) {
         command(code)
         keys.release(code)
       }
@@ -186,6 +212,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
     function command(code: string) {
       const selection = selectors.find((s) => code === 'select' + s)
       if (!manual && selection) keys.c.selector = selection
+      if (code === 'KeyG') audioEngine.play('horn')
       if (code === 'KeyO') keys.c.doorClosed = !keys.c.doorClosed
       if (code === 'KeyI' && keys.c.ignition === 'on' && a.rpm && session?.track.city && a.v > 0.1) {
         keys.c.ignition = 'start'
@@ -195,17 +222,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         navigator.vibrate?.(50)
         warning = '변속 실패 · 클러치를 끝까지 밟으세요'
         until = performance.now() + 1700
-        if (window.AudioContext && session?.cfg.voice !== false) {
-          audio ??= new AudioContext()
-          const osc = audio.createOscillator(),
-            gain = audio.createGain()
-          osc.type = 'sawtooth'
-          osc.frequency.value = 103
-          gain.gain.value = 0.045
-          osc.connect(gain).connect(audio.destination)
-          osc.start()
-          osc.stop(audio.currentTime + 0.18)
-        }
+        audioEngine.play('grind')
       }
     }
     const up = (e: KeyboardEvent) => keys.release(e.code)
@@ -231,7 +248,12 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       if (run?.flags.retry !== undefined && run.flags.retry >= 0 && session) {
         if (--run.flags.delay <= 0) {
           const cfg = { ...session.cfg, section: run.flags.retry }
-          run = driver({ track: session.track, cfg }, criteria[cfg.test].items)
+          run = driver(
+            { track: session.track, cfg },
+            criteria[cfg.test].items,
+            undefined,
+            criteria[cfg.test].meta.passScore,
+          )
           ticks = 0
           host.classList.remove('crash')
           a = vehicle(license)
@@ -241,7 +263,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         }
         return
       }
-      if (!replay && !run?.flags.ended) step(a, c, run ? session!.track.height : hill)
+      if (!replay && !run?.flags.ended) step(a, c, run ? session!.track.height : hill, run?.grip)
       if (run) {
         run.flags.playing = toggles.current.playing
         run.advance(a, c, keys.checks.head)
@@ -273,8 +295,8 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         return
       }
       if (run) run.flags.top = toggles.current.top
-      if (stopped || host.classList.contains('upright')) {
-        audioEngine.engine(0)
+      if (stopped || !aboard.current || host.classList.contains('upright')) {
+        audioEngine.quiet()
         last = now
         if (!lost && preview > 0) {
           view!.draw(a, keys.c, config.current, run?.flags)
@@ -283,11 +305,46 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         return
       }
       preview = 3
-      advance(Math.max(0, now - last) / 1000)
+      const span = Math.max(0, now - last) / 1000
+      advance(span)
       last = now
       view!.draw(a, keys.c, config.current, run?.flags)
       const c = keys.c
-      audioEngine.engine(run?.flags.ended ? 0 : a.rpm)
+      const flags = run?.flags
+      const swings = glass.frame(Math.min(0.1, span), c.wiper, Math.abs(a.v), raining ? mirrors : [])
+      if (flags?.ended) audioEngine.quiet()
+      else
+        audioEngine.frame(a, c, now / 1000, {
+          rain: raining,
+          wiper: swings,
+          siren: Math.min(
+            ...(flags?.actors ?? []).map((o) => (o.kind === 'ambulance' ? Math.abs(o.s - run!.state.s) : Infinity)),
+          ),
+        })
+      if (flags) {
+        if (flags.bumped !== bumped) {
+          bumped = flags.bumped
+          view!.jolt(Math.min(2.4, Math.abs(a.v) * 0.24))
+          audioEngine.play('bump')
+          navigator.vibrate?.(40)
+        }
+        if (flags.alarm && !alarmed) {
+          audioEngine.play('alarm')
+          navigator.vibrate?.([120, 60, 120])
+        }
+        alarmed = flags.alarm
+        if (flags.crash && !crashed) audioEngine.play('crash')
+        crashed = flags.crash
+        host.classList.toggle('alarm', alarmed)
+        if (flags.verdict) announce(flags.verdict)
+        if (clock) {
+          clock.textContent =
+            String(Math.floor(flags.t / 60)).padStart(2, '0') + ':' + String(Math.floor(flags.t % 60)).padStart(2, '0')
+          place.textContent = session!.track.city
+            ? (Math.max(0, run!.state.s) / 1000).toFixed(1) + ' / ' + (session!.track.length / 1000).toFixed(1) + ' km'
+            : session!.track.sections[run!.state.section].label
+        }
+      }
       if (replay && scrub.current && run) scrub.current.value = String(run.flags.seek)
       speed.textContent = (a.v * 3.6).toFixed(1)
       rpm.textContent = Math.round(a.rpm) + ' RPM'
@@ -295,11 +352,29 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       gear.textContent = String(manual ? c.gear : c.selector)
       grade.textContent =
         (Math.tan(a.pitch) * 100).toFixed(1) + '%  ·  ' + (run?.state.s ?? a.x).toFixed(1) + ' m'
+      if (flags?.help && !replay && a.v > 2)
+        grade.textContent =
+          '정지거리 약 ' +
+          Math.round(stopping(a.v, run!.grip)) +
+          ' m' +
+          (flags.lead < 90 ? ' · 앞차 ' + Math.round(Math.max(0, flags.lead)) + ' m' : '')
       const angle = c.steer * (config.current.fast ? 180 : 540)
       steer.textContent = '조향 ' + Math.round(angle) + '°'
       wheel.style.transform = 'rotate(' + angle + 'deg)'
-      tach.style.width = (100 * a.rpm) / 4800 + '%'
-      host.classList.toggle('wiping', c.wiper)
+      ;[Math.abs(a.v * 3.6) / 140, a.rpm / 6000].forEach((part, i) => {
+        needles[i].style.transform = 'rotate(' + (-120 + 240 * Math.min(1, part)) + 'deg)'
+      })
+      const on: Record<string, unknown> = {
+        belt: !c.seatbelt,
+        park: c.parkingBrake,
+        battery: !a.rpm,
+        engine: a.stalled,
+        door: !c.doorClosed,
+        low: c.headlight === 'low',
+        high: c.headlight === 'high',
+        wiper: c.wiper,
+      }
+      lamps.forEach((m) => m.classList.toggle('on', !!on[m.dataset.lamp!]))
       left.classList.toggle('lit', c.hazard || c.blinker === 'left')
       right.classList.toggle('lit', c.hazard || c.blinker === 'right')
       hazard.classList.toggle('lit', c.hazard)
@@ -367,7 +442,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       audioEngine.dispose()
       touch.dispose()
       view.dispose()
-      void audio?.close()
+      if (run) run.flags.gone = true
     }
   }, [license, manual, failed, intro])
   useEffect(() => {
@@ -412,6 +487,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       <div className="glass">
         <i />
         <i />
+        {session?.cfg.weather === 'rain' && <canvas />}
       </div>
       {(['left', 'room', 'right'] as const).map((side, i) => (
         <button
@@ -434,6 +510,14 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
           {top ? '운전석' : '위에서'}
         </button>
       )}
+      {session?.cfg.mode === 'exam' && !replay && <Terminal session={session} />}
+      {session && !boarded && <Boarding session={session} board={() => {
+            aboard.current = true
+            enter(true)
+            board.current()
+          }}
+        />}
+      {verdict && <Verdict text={verdict} />}
       {replay && (
         <div className="scrub">
           <button onClick={() => play(!playing)}>{playing ? '정지' : '재생'}</button>

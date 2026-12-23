@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { Vehicle } from '../core/vehicle'
+import type { Models } from './models'
 
 const radians = Math.PI / 180
 export function mirrors(
@@ -7,6 +8,8 @@ export function mirrors(
   world: T.Scene,
   canvas: HTMLCanvasElement,
   mobile: boolean,
+  kit: Models,
+  sedan: boolean,
 ) {
   const host = canvas.parentElement!
   const overlay = new T.Scene()
@@ -15,28 +18,16 @@ export function mirrors(
   const plane = new T.PlaneGeometry(1, 1)
   const rig = new T.Group()
   world.add(rig)
-  const parts: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>[] = []
-  function part(geometry: T.BufferGeometry, color: number, x: number, y: number, z: number) {
-    const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial({ color }))
-    mesh.position.set(x, y, z)
-    parts.push(mesh)
-    rig.add(mesh)
-    return mesh
-  }
-  part(new T.BoxGeometry(1.72, 0.53, 3.15), 0xdee8f2, 0, 1, 0.66)
-  part(new T.BoxGeometry(1.74, 0.09, 3.15), 0x345065, 0, 0.74, 0.66)
-  for (const side of [-1, 1]) {
-    part(new T.CylinderGeometry(0.32, 0.32, 0.22, 24), 0x191d22, side * 0.73, 0.32, 0).rotation.z =
-      Math.PI / 2
-    part(new T.CylinderGeometry(0.18, 0.18, 0.23, 16), 0x9aa7b5, side * 0.73, 0.32, 0).rotation.z =
-      Math.PI / 2
-  }
+  // 거울에 비치는 내 차. 모형의 중심은 뒤차축보다 앞에 있다.
+  const own = new T.Mesh(kit.get(sedan ? 'sedan' : 'exam').geo, kit.skin)
+  own.position.z = sedan ? -1.38 : -1.3
+  rig.add(own)
   const views = ([-1, 0, 1] as const).map((side) => {
     const name = side === 0 ? 'room' : side === 1 ? 'right' : 'left'
     const el = host.querySelector<HTMLElement>('[data-input="' + name + '"]')!
-    const camera = new T.PerspectiveCamera(side ? 48 : 34, 2, 0.05, 650)
+    const camera = new T.PerspectiveCamera(side ? 48 : 34, 2, 0.05, mobile ? 415 : 650)
     const size = mobile ? 256 : 512
-    const target = new T.WebGLRenderTarget(size, size / 2)
+    const target = new T.WebGLRenderTarget(size, size / 2, { type: T.HalfFloatType })
     // 후방 카메라의 수평축을 한 번만 반전한다.
     target.texture.repeat.x = -1
     target.texture.offset.x = 1
@@ -52,7 +43,8 @@ export function mirrors(
     for (const { el, mesh } of views) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight
-      mesh.scale.set((2 * el.offsetWidth) / w, (2 * el.offsetHeight) / h, 1)
+      // 둥근 테두리 밖으로 모서리가 나오지 않게 조금 작게 그린다.
+      mesh.scale.set((2 * (el.offsetWidth - 8)) / w, (2 * (el.offsetHeight - 8)) / h, 1)
       mesh.position.set(
         (2 * el.offsetLeft + el.offsetWidth) / w - 1,
         1 - (2 * el.offsetTop + el.offsetHeight) / h,
@@ -66,13 +58,14 @@ export function mirrors(
   observer.observe(canvas)
   layout()
   return {
+    glass: { left: views[0].target.texture, right: views[2].target.texture },
     draw(a: Vehicle, height: number, left: number, right: number) {
       const { camera, side, target } = views[index++ % 3]
       rig.position.set(a.y, height, -a.x)
       rig.rotation.set(a.pitch, -a.yaw, 0, 'YXZ')
       rig.visible = !!side
       camera.position
-        .set(side * 1.14, side ? 1.64 : 1.85, -a.base)
+        .set(side * 1.12, side ? (sedan ? 1.12 : 1.6) : sedan ? 1.35 : 1.95, side ? -a.base - 0.35 : 1.2)
         .applyQuaternion(rig.quaternion)
         .add(rig.position)
       camera.rotation.set(
@@ -86,6 +79,12 @@ export function mirrors(
       rig.visible = false
       renderer.setRenderTarget(null)
     },
+    /** 위에서 내려다볼 때만 내 차를 보여 준다. */
+    body(a: Vehicle, height: number, on: boolean) {
+      rig.position.set(a.y, height, -a.x)
+      rig.rotation.set(a.pitch, -a.yaw, 0, 'YXZ')
+      rig.visible = on
+    },
     composite() {
       renderer.autoClear = false
       renderer.render(overlay, ortho)
@@ -94,10 +93,6 @@ export function mirrors(
     dispose() {
       observer.disconnect()
       world.remove(rig)
-      for (const p of parts) {
-        p.geometry.dispose()
-        p.material.dispose()
-      }
       plane.dispose()
       for (const v of views) {
         v.target.dispose()

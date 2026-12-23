@@ -3,15 +3,17 @@ import { go } from '../ui/router'
 import { save } from './store'
 import type { Config, Track } from './core/track'
 import type { Sample } from './core/run'
-import type { Vehicle, ControlState } from './core/vehicle'
+import { GRIP, type Vehicle, type ControlState } from './core/vehicle'
 import { roadJudge } from './judge/road'
 import type { Actor } from './traffic/city'
 import { skillJudge } from './judge/skill'
+import { marks } from './judge/events'
+import { scoreMarks } from '../lib/marks'
 import { say } from './audio/sound'
 
 export type Session = { track: Track; cfg: Config }
 export type Replay = { frames: Sample[]; phase: number; seek: number; close: () => void }
-export function driver({ track, cfg }: Session, items: TestItem[], replay?: Replay) {
+export function driver({ track, cfg }: Session, items: TestItem[], replay?: Replay, passScore = 80) {
   const section = track.sections[cfg.section]
   const exam = cfg.mode === 'exam'
   const road = track.city ? roadJudge(track, cfg, items) : null
@@ -25,6 +27,13 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
     retry: -1,
     delay: 0,
     warning: '',
+    // 연습에서 안전 운전을 돕는 말과 앞차까지의 거리
+    advice: '',
+    lead: Infinity,
+    alarm: false,
+    bumped: 0,
+    verdict: '' as '' | '합격' | '불합격' | '실격',
+    gone: false,
     spoken: '',
     t: 0,
     phase: replay?.phase ?? state.phase,
@@ -71,7 +80,8 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
       return
     }
     if (flags.ended) return
-    const count = state.events.length
+    const count = state.events.length,
+      old = state.s
     judge(a, c, head)
     if (road) flags.actors = road.actors
     if (road && state.done && cfg.mode === 'free') {
@@ -80,6 +90,23 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
     }
     if (road?.env.collision) flags.crash = true
     flags.t = state.t
+    flags.alarm = state.order === '돌발!'
+    if (track.bumps?.some((u) => old < u && state.s >= u)) flags.bumped++
+    flags.lead = Math.min(
+      ...flags.actors
+        .filter((o) => o.kind !== 'person' && o.v >= 0 && Math.abs(o.d - state.d) < 1.7 && o.s > state.s)
+        .map((o) => o.s - state.s - a.base - 3.3),
+    )
+    flags.advice =
+      exam || cfg.help === false || a.v < 1 || flags.alarm
+        ? ''
+        : cfg.weather === 'night' && c.headlight === 'off'
+          ? '전조등을 켜세요 · F'
+          : cfg.weather === 'rain' && !c.wiper
+            ? '와이퍼를 켜세요 · T'
+            : a.v > 5 && flags.lead < a.v * (cfg.weather === 'rain' ? 2 : 1.3)
+              ? '앞차와 가까워요 · ' + (cfg.weather === 'rain' ? '빗길은 3초' : '2초') + ' 이상 간격을 두세요'
+              : ''
     if (cfg.mode !== 'free' && ticks++ % 6 === 0) record(a, c)
     const line = exam ? state.order : state.hint
     if (cfg.voice && cfg.help !== false && line !== flags.spoken) {
@@ -107,19 +134,34 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
       flags.ended = true
       record(a, c)
       state.hint = '결과를 저장하고 있어요'
+      const total = scoreMarks(marks(state.events), items)
+      if (exam) {
+        flags.verdict = total.disqualified ? '실격' : total.score >= passScore ? '합격' : '불합격'
+        if (cfg.voice)
+          say(
+            flags.verdict === '합격'
+              ? '축하합니다. 합격입니다. 안전하게 하차해 주세요'
+              : '시험이 끝났습니다. ' + flags.verdict + '입니다. 하차해 주세요',
+          )
+      }
       void save(
         { cfg, events: state.events, paused: flags.paused, duration: state.t, phase: flags.phase },
         frames,
         items,
         course,
       )
-        .then((id) => go('/sim/result/' + id, true))
+        .then(async (id) => {
+          // 실전은 발표를 듣고 나서 결과지를 보여 준다.
+          if (exam) await new Promise((r) => setTimeout(r, 4500))
+          if (!flags.gone) go('/sim/result/' + id, true)
+        })
         .catch(() => {
           state.hint = '저장 공간이 부족해 결과를 저장하지 못했습니다'
         })
     }
   }
   // 실전에서는 시험관 지시만, 연습에서는 도움말까지 보여 준다.
-  const caption = () => (exam && !replay && !flags.ended ? state.order : state.notice || state.hint)
-  return { advance, flags, state, reset, exam, caption }
+  const caption = () => (exam && !replay && !flags.ended ? state.order : state.notice || flags.advice || state.hint)
+  const grip = GRIP[cfg.weather ?? 'clear']
+  return { advance, flags, state, reset, exam, caption, grip }
 }
