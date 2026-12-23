@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where([data-theme='dark'] *));
+
+/* 색은 교통표지에서 가져왔어요: 파랑=지시, 빨강=규제, 노랑=주의, 짙은 회색=아스팔트 */
+:root {
+  --c-page: #eef1f4; --c-card: #ffffff; --c-sunk: #f4f6f8; --c-ink: #17202a; --c-sub: #55626f; --c-line: #d5dce3;
+  --c-blue: #0b57b7; --c-blue-soft: #e3edfa; --c-red: #c81e27; --c-red-soft: #fce8e8; --c-green: #0f7a50; --c-green-soft: #e0f3ea;
+  --c-amber: #8a5a00; --c-amber-soft: #fff1cc; --c-on-blue: #ffffff; --c-asphalt: #262c33;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --c-page: #11161b; --c-card: #1b2229; --c-sunk: #232b34; --c-ink: #e9eef3; --c-sub: #a2afbc; --c-line: #35404b;
+  --c-blue: #6ba6f2; --c-blue-soft: #1a3049; --c-red: #ff8a8a; --c-red-soft: #43211f; --c-green: #5cc99a; --c-green-soft: #16382a;
+  --c-amber: #f5c451; --c-amber-soft: #3d3010; --c-on-blue: #0c1a2b; --c-asphalt: #2a323b;
+  color-scheme: dark;
+}
+:root[data-size='large'] { font-size: 18.5px; }
+
+@theme inline {
+  --color-page: var(--c-page); --color-card: var(--c-card); --color-sunk: var(--c-sunk); --color-ink: var(--c-ink); --color-sub: var(--c-sub);
+  --color-line: var(--c-line); --color-blue: var(--c-blue); --color-blue-soft: var(--c-blue-soft); --color-red: var(--c-red);
+  --color-red-soft: var(--c-red-soft); --color-green: var(--c-green); --color-green-soft: var(--c-green-soft); --color-amber: var(--c-amber);
+  --color-amber-soft: var(--c-amber-soft); --color-on-blue: var(--c-on-blue); --color-asphalt: var(--c-asphalt); --color-lane: #ffc62b;
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+  body { @apply bg-page text-ink font-sans antialiased; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.55; }
+  button, select, summary, label { touch-action: manipulation; }
+  button:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--c-blue); outline-offset: 2px; }
+  h1, h2, h3 { text-wrap: balance; }
+  dialog { margin: auto; }
+  dialog::backdrop { background: rgb(10 14 18 / 0.6); }
+}
+@layer components {
+  .card { @apply bg-card border border-line rounded-xl p-4; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-lg font-semibold border border-line bg-card text-ink whitespace-nowrap disabled:opacity-40; }
+  .btn-main { @apply bg-blue text-on-blue border-blue; }
+  .btn-danger { @apply text-red border-red; }
+  .btn-icon { @apply inline-flex items-center justify-center size-11 rounded-lg text-sub shrink-0 disabled:opacity-30; }
+  .chip { @apply inline-flex items-center gap-1 rounded-md bg-sunk text-sub text-[0.8125rem] font-medium px-2 py-0.5; }
+  .field { @apply w-full min-h-11 rounded-lg border border-line bg-card px-3 text-ink; font-size: 1rem; }
+  .pick { @apply min-h-11 px-3.5 rounded-lg border border-line bg-card font-medium text-ink aria-pressed:bg-blue aria-pressed:text-on-blue aria-pressed:border-blue; }
+  .h2 { @apply text-lg font-bold; }
+  details.card > summary { list-style: none; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary::after { content: ''; flex: none; align-self: center; margin-left: auto; width: 0.55rem; height: 0.55rem; border: solid var(--c-sub); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
+  details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+  .lanes { background-image: repeating-linear-gradient(90deg, currentColor 0 14px, transparent 14px 24px); }
+}

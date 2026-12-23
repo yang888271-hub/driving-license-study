@@ -1,0 +1,407 @@
+{
+ "meta": {
+  "test": "skill",
+  "title": "별표 24",
+  "passScore": 80,
+  "revised": "2026-02-24",
+  "checked": "2026-12-23",
+  "lawRef": "도로교통법 시행규칙 별표 24(2026-02-24 개정)"
+ },
+ "courses": [
+  {
+   "id": "prep",
+   "name": "출발 전 기본조작",
+   "summary": "안전띠를 매고 시험관 안내에 따라 장치를 조작해요.",
+   "steps": [
+    "좌석과 거울을 맞추고 안전띠 착용",
+    "안내에 따라 시동 켜기",
+    "지시받은 장치 조작(기어·전조등·방향지시등·와이퍼)",
+    "조작이 끝나면 처음 상태로 되돌리기"
+   ],
+   "items": [
+    "skill_gear",
+    "skill_light",
+    "skill_signal_op",
+    "skill_wiper",
+    "skill_dq_belt"
+   ]
+  },
+  {
+   "id": "start",
+   "name": "출발",
+   "summary": "출발지시 후 30초를 넘기면 실격이에요.",
+   "steps": [
+    "왼쪽 방향지시등 켜기",
+    "주차브레이크 해제",
+    "주변을 확인하고 천천히 출발",
+    "차로에 들어서면 방향지시등 끄기"
+   ],
+   "items": [
+    "skill_blinker",
+    "skill_dq_start30",
+    "skill_engine"
+   ]
+  },
+  {
+   "id": "slope",
+   "name": "경사로 정지·출발",
+   "summary": "정지구간 안에 멈췄다가 밀리지 않고 출발해요.",
+   "steps": [
+    "정지구간 안에 완전히 멈추기",
+    "주차브레이크로 차를 잡기",
+    "출발 준비가 되면 주차브레이크를 풀며 출발",
+    "정지 후 30초 안에 통과"
+   ],
+   "manual": "반클러치로 차가 앞으로 나가려는 느낌이 올 때 브레이크를 풀어요.",
+   "items": [
+    "skill_slope",
+    "skill_dq_slope1m",
+    "skill_dq_skip"
+   ]
+  },
+  {
+   "id": "turn",
+   "name": "좌회전·우회전",
+   "summary": "방향지시등을 켜고 선을 밟지 않게 돌아요.",
+   "steps": [
+    "돌기 전에 방향지시등 켜기",
+    "속도를 충분히 줄이기",
+    "뒷바퀴가 안쪽 선을 밟지 않게 돌기",
+    "핸들을 풀며 차로 가운데로 복귀"
+   ],
+   "items": [
+    "skill_turn",
+    "skill_lane",
+    "skill_dq_accident"
+   ]
+  },
+  {
+   "id": "cross",
+   "name": "신호교차로",
+   "summary": "신호를 지키고 앞범퍼가 정지선을 넘지 않아야 해요.",
+   "steps": [
+    "멀리서부터 신호 확인",
+    "적색이면 정지선 앞에 여유 있게 정지",
+    "녹색이면 바로 출발(이유 없이 20초 넘게 멈추면 감점)"
+   ],
+   "items": [
+    "skill_cross",
+    "skill_dq_redlight"
+   ]
+  },
+  {
+   "id": "park",
+   "name": "직각주차",
+   "summary": "120초 안에 확인선을 밟고 주차브레이크까지 걸어요.",
+   "steps": [
+    "주차 칸을 지나 앞쪽에 멈추기",
+    "후진 기어로 바꾸고 뒤로 들어가기",
+    "검지선은 밟지 않고 확인선에 닿기",
+    "주차브레이크를 걸었다가 풀고 나오기"
+   ],
+   "items": [
+    "skill_park",
+    "skill_dq_skip",
+    "skill_dq_accident"
+   ]
+  },
+  {
+   "id": "accel",
+   "name": "가속코스",
+   "summary": "구간 안에서 시속 20km를 넘겼다가 다시 줄여요.",
+   "steps": [
+    "구간에 들어서면 바로 가속",
+    "시속 20km 넘기기",
+    "구간이 끝나기 전에 시속 20km 이하로 감속"
+   ],
+   "manual": "1단으로 출발해 2단으로 올리고, 구간이 끝나면 다시 낮춰요. 기어변속을 하지 않으면 실격이에요.",
+   "items": [
+    "skill_accel",
+    "skill_time",
+    "skill_dq_skip"
+   ]
+  },
+  {
+   "id": "sudden",
+   "name": "돌발상황 급정지",
+   "summary": "언제 나올지 몰라요. 돌발등이 켜지면 2초 안에 멈춰요.",
+   "steps": [
+    "돌발등이 켜지면 바로 정지(2초 안)",
+    "비상점멸등 켜기(정지 후 3초 안)",
+    "안내가 끝나면 비상점멸등 끄기",
+    "다시 출발"
+   ],
+   "items": [
+    "skill_sudden"
+   ]
+  },
+  {
+   "id": "finish",
+   "name": "종료",
+   "summary": "끝날 때도 방향지시등을 켜야 해요.",
+   "steps": [
+    "종료지점 전에 오른쪽 방향지시등 켜기",
+    "종료선을 지나 정차",
+    "안내에 따라 마무리"
+   ],
+   "items": [
+    "skill_blinker",
+    "skill_time"
+   ]
+  }
+ ],
+ "items": [
+  {
+   "id": "skill_gear",
+   "test": "skill",
+   "category": "기본조작",
+   "name": "기어변속 조작",
+   "penalty": 5,
+   "condition": "정지 상태에서 지시받은 기어변속을 하지 못함(클러치 조작 포함)",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": "기본조작 4개 중 일부만 무작위로 나와요.",
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_light",
+   "test": "skill",
+   "category": "기본조작",
+   "name": "전조등 조작",
+   "penalty": 5,
+   "condition": "정지 상태에서 지시받은 전조등 조작을 하지 못함(하향·상향 한 번씩)",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_signal_op",
+   "test": "skill",
+   "category": "기본조작",
+   "name": "방향지시등 조작",
+   "penalty": 5,
+   "condition": "정지 상태에서 지시받은 방향지시등 조작을 하지 못함",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_wiper",
+   "test": "skill",
+   "category": "기본조작",
+   "name": "와이퍼 조작",
+   "penalty": 5,
+   "condition": "정지 상태에서 지시받은 와이퍼 조작을 하지 못함",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_lane",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "차로 준수",
+   "penalty": 15,
+   "condition": "바퀴가 하나라도 중앙선·차선·길가장자리구역선에 닿거나 벗어남",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": "감점이 가장 커요. 이것과 5점짜리 하나면 남는 점수가 딱 80점이에요.",
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_sudden",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "돌발상황 급정지",
+   "penalty": 10,
+   "condition": "돌발등이 켜지고 2초 안에 정지하지 못함, 정지 후 3초 안에 비상점멸등을 켜지 않음, 출발할 때 비상점멸등을 끄지 않음",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": "정지 → 비상등 켜기 → 출발 전 비상등 끄기, 세 동작을 한 묶음으로 외워요.",
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_slope",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "경사로 정지·출발",
+   "penalty": 10,
+   "condition": "정지 후 출발할 때 뒤로 50cm 이상 밀림",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": "1m 이상 밀리면 감점이 아니라 실격이에요.",
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_turn",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "좌·우회전",
+   "penalty": 5,
+   "condition": "방향지시등을 켜지 않음",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_accel",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "가속코스",
+   "penalty": 10,
+   "condition": "가속구간에서 시속 20km를 넘기지 못함",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": "가속코스를 벗어나면 다시 시속 20km 이하로 줄여야 해요.",
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_cross",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "신호교차로",
+   "penalty": 5,
+   "condition": "교차로에서 이유 없이 20초 이상 멈춤",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": "신호위반이나 정지선 넘기는 실격이에요.",
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_park",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "직각주차",
+   "penalty": 10,
+   "condition": "검지선 접촉, 주차브레이크 미작동, 지정시간 120초 초과(이후 120초마다 10점 추가)",
+   "disqualify": false,
+   "repeatable": true,
+   "tip": "시간을 또 120초 넘기면 횟수를 하나 더 올려요.",
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_blinker",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "출발·종료 방향지시등",
+   "penalty": 5,
+   "condition": "출발하거나 종료할 때 방향지시등을 켜지 않음",
+   "disqualify": false,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_engine",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "시동상태 유지",
+   "penalty": 5,
+   "condition": "시동을 꺼뜨리거나 엔진이 4,000RPM 이상으로 회전할 때마다",
+   "disqualify": false,
+   "repeatable": true,
+   "tip": "전기차는 가속페달을 지나치게 밟아 안전제동장치가 작동할 때마다 감점돼요.",
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_time",
+   "test": "skill",
+   "category": "기본 주행",
+   "name": "지정시간·지정속도",
+   "penalty": 3,
+   "condition": "전체 지정시간을 5초 넘길 때마다, 또는 가속구간 밖에서 시속 20km를 넘길 때마다",
+   "disqualify": false,
+   "repeatable": true,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_dq_belt",
+   "test": "skill",
+   "category": "실격",
+   "name": "안전띠 미착용",
+   "penalty": 0,
+   "condition": "시험 시작부터 끝까지 좌석안전띠를 매지 않음",
+   "disqualify": true,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_dq_accident",
+   "test": "skill",
+   "category": "실격",
+   "name": "안전사고·연석 접촉",
+   "penalty": 0,
+   "condition": "안전사고를 내거나 바퀴가 하나라도 연석에 닿음",
+   "disqualify": true,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_dq_order",
+   "test": "skill",
+   "category": "실격",
+   "name": "지시 불응·비정상 운전",
+   "penalty": 0,
+   "condition": "시험관 지시나 통제를 따르지 않음, 음주·과로·약물로 정상 진행이 어려움",
+   "disqualify": true,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_dq_start30",
+   "test": "skill",
+   "category": "실격",
+   "name": "30초 안에 미출발",
+   "penalty": 0,
+   "condition": "출발지시 후 특별한 이유 없이 30초 안에 출발하지 못함",
+   "disqualify": true,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_dq_skip",
+   "test": "skill",
+   "category": "실격",
+   "name": "코스 미이행",
+   "penalty": 0,
+   "condition": "경사로에서 정지하지 않음, 직각주차 확인선 미접촉, 가속코스 기어변속 미실시처럼 코스를 하나라도 제대로 하지 않음",
+   "disqualify": true,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_dq_slope1m",
+   "test": "skill",
+   "category": "실격",
+   "name": "경사로 30초 초과·1m 밀림",
+   "penalty": 0,
+   "condition": "경사로 정지 후 30초를 넘겨 통과하지 못하거나 뒤로 1m 이상 밀림",
+   "disqualify": true,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  },
+  {
+   "id": "skill_dq_redlight",
+   "test": "skill",
+   "category": "실격",
+   "name": "신호위반·정지선 침범",
+   "penalty": 0,
+   "condition": "신호교차로에서 신호를 어기거나 앞범퍼가 정지선을 넘음",
+   "disqualify": true,
+   "repeatable": false,
+   "tip": null,
+   "lawRef": "도로교통법 시행규칙 별표 24, 2026-02-24 개정"
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+import { lazy, Suspense, useEffect } from 'react'
+import { BookOpen, Car, House, Route, Settings2 } from 'lucide-react'
+import { useRoute } from './ui/router'
+import { Empty, Page } from './ui/kit'
+import Home from './screens/Home'
+import Theory from './screens/Theory'
+import { Exam, MockSetup } from './screens/Mock'
+import Result from './screens/Result'
+import Practice from './screens/Practice'
+import Drill from './screens/Drill'
+import Review from './screens/Review'
+import SearchPage from './screens/Search'
+import Skill, { CourseCards } from './screens/Skill'
+import Road, { RoadCards } from './screens/Road'
+import { LogForm, LogList } from './screens/Logs'
+import Settings from './screens/Settings'
+const Stats = lazy(() => import('./screens/Stats'))
+
+const TABS = [
+  { to: '/', key: '', label: '홈', icon: House }, { to: '/theory', key: 'theory', label: '학과', icon: BookOpen },
+  { to: '/skill', key: 'skill', label: '기능', icon: Route }, { to: '/road', key: 'road', label: '도로주행', icon: Car },
+  { to: '/settings', key: 'settings', label: '설정', icon: Settings2 },
+]
+
+function Screen({ path, parts }: { path: string; parts: string[] }) {
+  const id = parts[2] ? Number(parts[2]) : undefined
+  switch (`/${parts.slice(0, 2).join('/')}`) {
+    case '/': return <Home />
+    case '/theory': return <Theory />
+    case '/theory/mock': return <MockSetup />
+    case '/theory/exam': return <Exam />
+    case '/theory/result': return <Result id={id!} key={id} />
+    case '/theory/practice': return <Practice key={path} />
+    case '/theory/stats': return <Suspense><Stats /></Suspense>
+    case '/theory/search': return <SearchPage />
+    case '/drill': return <Drill />
+    case '/review': return <Review />
+    case '/skill': return <Skill />
+    case '/skill/course': return <CourseCards />
+    case '/skill/log': return <LogForm test="skill" id={id} key={path} />
+    case '/skill/logs': return <LogList test="skill" />
+    case '/road': return <Road />
+    case '/road/cards': return <RoadCards />
+    case '/road/log': return <LogForm test="road" id={id} key={path} />
+    case '/road/logs': return <LogList test="road" />
+    case '/settings': return <Settings />
+    default: return <Page title="없는 화면" back="/"><Empty title="이 주소에는 화면이 없어요" /></Page>
+  }
+}
+
+export default function App() {
+  const { path, parts } = useRoute()
+  useEffect(() => { scrollTo(0, 0); if (path === '/') document.title = '면허 한 번에' }, [path])
+  const exam = path === '/theory/exam' // 시험 중에는 탭을 숨겨서 실수로 나가지 않게 해요
+  const key = ['drill', 'review'].includes(parts[0]) ? 'theory' : parts[0] ?? ''
+  return (
+    <div className={exam ? '' : 'md:pl-24'}>
+      <main className={exam ? '' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}><Screen path={path} parts={parts} /></main>
+      {!exam && (
+        <nav aria-label="주 메뉴" className="fixed z-20 bg-card border-line inset-x-0 bottom-0 border-t pb-[env(safe-area-inset-bottom)] md:inset-y-0 md:right-auto md:w-24 md:border-t-0 md:border-r">
+          <ul className="grid grid-cols-5 md:grid-cols-1 md:pt-4 md:gap-1">{TABS.map(t => {
+            const on = t.key === key
+            return <li key={t.to}><a href={`#${t.to}`} aria-current={on ? 'page' : undefined} className={`relative flex flex-col items-center justify-center gap-0.5 h-16 text-xs font-semibold ${on ? 'text-blue' : 'text-sub'}`}><t.icon size={22} strokeWidth={on ? 2.5 : 2} />{t.label}</a></li>
+          })}</ul>
+        </nav>
+      )}
+    </div>
+  )
+}
