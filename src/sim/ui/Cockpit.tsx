@@ -113,6 +113,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
   }
   return (
     <>
+      <div className="driver">
       <div className="dash">
         <Dial max={6} step={1} red={4} unit="×1000" name="rpmNeedle" small={['fuel', 'E', 'F']} />
         <div className="cluster">
@@ -137,6 +138,10 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
       <div className="wheel" data-input="wheel" aria-label="핸들">
         <svg viewBox="0 0 200 200" data-field="wheel">
           <defs>
+            <pattern id="pores" width="2" height="2" patternUnits="userSpaceOnUse">
+              <circle cx=".5" cy=".5" r=".32" fill="#000" />
+              <circle cx="1.5" cy="1.5" r=".27" fill="#000" />
+            </pattern>
             <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stopColor="#565b61" />
               <stop offset=".45" stopColor="#2a2d31" />
@@ -146,42 +151,74 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
               <stop offset="0" stopColor="#44484d" />
               <stop offset="1" stopColor="#1c1e21" />
             </radialGradient>
+            <radialGradient id="leather" r=".5">
+              <stop offset=".79" stopColor="#05070b" />
+              <stop offset=".86" stopColor="#30353b" />
+              <stop offset=".93" stopColor="#666e75" />
+              <stop offset="1" stopColor="#191c22" />
+            </radialGradient>
+            <linearGradient id="metal" x2=".2" y2="1">
+              <stop stopColor="#eff4ff" />
+              <stop offset=".4" stopColor="#6c747c" />
+              <stop offset=".65" stopColor="#bbc4ca" />
+              <stop offset="1" stopColor="#353943" />
+            </linearGradient>
+            <radialGradient id="glove" cx=".45" cy=".02" r=".93">
+              <stop stopColor="#91969b" />
+              <stop offset=".28" stopColor="#474d56" />
+              <stop offset=".75" stopColor="#23262e" />
+              <stop offset="1" stopColor="#090c11" />
+            </radialGradient>
           </defs>
+          <g className="spokes">
           <path
             d="M22 88 Q60 94 72 84 H128 Q140 94 178 88 L178 108 Q140 112 130 128 L112 178 H88 L70 128 Q60 112 22 108Z"
             fill="url(#pad)"
             stroke="#0c0d0f"
             strokeWidth="2"
           />
-          <path d="M93 134 L95 172 H105 L107 134Z" fill="#8b9095" opacity=".5" />
-          <circle cx="100" cy="100" r="82" fill="none" stroke="#08090a" strokeWidth="21" />
-          <circle cx="100" cy="100" r="82" fill="none" stroke="url(#rim)" strokeWidth="18" />
-          <circle cx="100" cy="100" r="86" fill="none" stroke="#fff" strokeWidth="1.5" opacity=".13" />
+          <path d="M34 106 Q65 109 77 119 L96 174 H104 L123 119 Q135 109 166 106 L166 110 Q135 115 128 124 L111 178 H89 L72 124 Q65 115 34 110Z" fill="url(#metal)" />
+          </g>
+          <circle cx="100" cy="100" r="82" fill="none" stroke="#08090a" strokeWidth="17" />
+          <circle cx="100" cy="100" r="82" fill="none" stroke="url(#rim)" strokeWidth="15" />
+          <circle cx="100" cy="100" r="82" fill="none" stroke="url(#leather)" strokeWidth="15" opacity=".73" />
           <circle
             cx="100"
             cy="100"
-            r="75"
+            r="77"
             fill="none"
             stroke="#a5aab0"
-            strokeWidth="1.1"
-            strokeDasharray="3 3"
+            strokeWidth=".65"
+            strokeDasharray="2 1"
             opacity=".5"
           />
+          <circle cx="100" cy="100" r="82" fill="none" stroke="url(#pores)" strokeWidth="14" opacity=".32" />
           <rect x="71" y="80" width="58" height="46" rx="17" fill="url(#pad)" stroke="#0b0c0d" strokeWidth="1.5" />
           <path d="M80 91 Q100 84 120 91" stroke="#fff" opacity=".16" fill="none" strokeWidth="2" />
           <path d="M88 105 Q88 97 95 97 L98 101 V109 L95 113 Q88 113 88 105Z M103 100 Q107 105 103 110 M108 97 Q114 105 108 113" stroke="#9ba1a7" strokeWidth="2" fill="none" />
-          <path d="M100 9 V28" stroke="#d9a441" strokeWidth="6" />
+          <path d="M100 10 V26" stroke="#e6b768" strokeWidth="3.5" />
+        </svg>
+        <svg viewBox="0 0 200 200" className="grip">
           {[0, 1].map((i) => (
             <g key={i} transform={i ? 'translate(200 0) scale(-1 1)' : ''}>
-              <path d="M2 96 Q0 70 14 66 Q30 62 34 74 L34 104 Q28 116 14 114 Q4 112 2 96Z" fill="#c98d68" />
-              <path d="M4 92 Q3 71 15 67 Q28 64 32 74 L31 98 Q24 107 14 105 Q5 103 4 92Z" fill="#e2ac86" />
-              {[76, 85, 94].map((y) => (
-                <path key={y} d={`M9 ${y} Q19 ${y - 4} 31 ${y}`} stroke="#b57a56" strokeWidth="1.6" fill="none" />
+              <path d="M4 110 L26 116 L37 187 L-14 179Z" fill="url(#pad)" stroke="#0d1013" />
+              <path d="M2 90 Q0 79 5 74 L13 67 Q19 63 25 68 L31 76 L36 100 L27 118 L26 128 L3 123 L6 110Z"
+                fill="url(#glove)" stroke="#14151a" />
+              {[0,1,2,3].map(j => (
+                <g key={j} transform={`translate(${5 - j} ${67+j*9}) rotate(${-14+j*5} 12 5)`}>
+                  <rect width="24" height="12" rx="5" fill="url(#glove)" />
+                  <path d="M4 3 Q9 0 18 2" stroke="#edf2ff" strokeOpacity=".28" fill="none" />
+                </g>
               ))}
-              <path d="M27 69 Q42 74 40 87 Q38 92 33 89 Q31 80 24 78Z" fill="#edbd98" stroke="#b57a56" strokeWidth=".8" />
+              <path d="M4 102 Q17 98 22 89 Q25 85 24 77 Q24 70 30 72 L42 83 Q45 91 38 92 L32 89 Q34 104 25 115 L4 112Z"
+                fill="url(#glove)" stroke="#181b21" strokeWidth=".8" />
+              <path d="M7 107 Q23 103 26 91 M27 77 L37 86" fill="none" stroke="#a1a7ac" strokeDasharray="1 2" />
+              <path d="M4 111 L29 116 L26 130 L1 125Z" fill="url(#rim)" stroke="#080b0d" />
+              <path d="M5 116 L26 120" stroke="#c79349" strokeWidth="1.3" />
             </g>
           ))}
         </svg>
+      </div>
       </div>
       {(
         [

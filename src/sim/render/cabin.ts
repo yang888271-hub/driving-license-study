@@ -2,7 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 /** 운전석에서 보이는 차 안. 원점은 운전자의 눈, 앞은 -Z, 오른쪽은 +X. */
-export function cabin(sedan: boolean, examiner: boolean, glass: Record<'left' | 'right', T.Texture>) {
+export function cabin(sedan: boolean, examiner: boolean) {
   const root = new T.Group()
   const mat = (color: number, roughness = 0.85) =>
     new T.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.35 })
@@ -32,9 +32,16 @@ export function cabin(sedan: boolean, examiner: boolean, glass: Record<'left' | 
   }
   const L = -0.6,
     R = 1.34
+  // 유리 가장자리 고무 몰딩과 지붕 안감
+  for (const [x, sign] of [[L, -1], [R, 1]]) {
+    beam([x - sign * .032, -.5, -.94], [x - sign * .11, .45, -.51], .024, .05, dark)
+    beam([x + sign * .027, -.5, -.9], [x - sign * .05, .45, -.47], .021, .055, trim)
+  }
+  add(new T.BoxGeometry(2.04, .14, .12), dark, .39, .315, -.67, .16)
+  add(new T.BoxGeometry(2.04, .14, .16), trim, .39, .32, -.645, .16)
   // 앞 기둥, 지붕 테두리, 옆문
-  beam([L, -0.5, -0.92], [L + 0.05, 0.5, -0.46], 0.055, 0.075, light)
-  beam([R, -0.5, -0.92], [R - 0.05, 0.5, -0.46], 0.055, 0.075, light)
+  beam([L, -0.5, -0.92], [L + 0.092, 0.45, -0.49], 0.055, 0.075, light)
+  beam([R, -0.5, -0.92], [R - 0.092, 0.45, -0.49], 0.055, 0.075, light)
   add(new T.BoxGeometry(2, 0.07, 0.16), light, 0.42, 0.47, -0.46)
   add(new T.BoxGeometry(2, 0.05, 1.9), light, 0.42, 0.52, 0.5)
   for (const [x, side] of [[L, -1], [R, 1]] as const) {
@@ -46,12 +53,9 @@ export function cabin(sedan: boolean, examiner: boolean, glass: Record<'left' | 
     add(new T.BoxGeometry(0.025, 0.035, 0.11), silver, x - side * 0.03, -0.42, -0.34)
     add(new T.BoxGeometry(0.08, 1.1, 0.14), light, x, 0, 0.56)
     add(new T.BoxGeometry(0.05, 0.05, 1.1), light, x + side * 0.01, 0.42, 0.03)
-    // 거울 지지대와 몸체
-    add(new T.BoxGeometry(0.18, 0.045, 0.05), dark, x + side * 0.1, -0.25, -0.86, 0, -side * 0.2)
-    const mirror = new T.MeshBasicMaterial({ map: glass[side < 0 ? 'left' : 'right'] })
-    add(new T.BoxGeometry(0.28, 0.2, 0.075), dark, x + side * 0.22, -0.2, -0.86, 0, -side * 0.4)
-    add(new T.BoxGeometry(0.26, 0.175, 0.02), trim, x + side * 0.212, -0.2, -0.832, 0, -side * 0.4)
-    add(new T.PlaneGeometry(0.24, 0.155), mirror, x + side * 0.206, -0.2, -0.821, 0, -side * 0.4)
+    // 양옆 창 아래의 도어 트림이 대시보드와 만나는 부분
+    add(new T.BoxGeometry(.14, .38, .66), dark, x, -.51, -.67)
+    add(new T.BoxGeometry(.145, .014, .63), trim, x, -.32, -.67)
   }
   // 선바이저, 룸미러 지지대, 실내등 콘솔
   for (const x of [0.02, 0.84]) {
@@ -69,6 +73,14 @@ export function cabin(sedan: boolean, examiner: boolean, glass: Record<'left' | 
   for (const x of [-0.42, 0.24, 0.64, 1.16]) {
     add(new T.BoxGeometry(0.17, 0.055, 0.04), trim, x, -0.43, -0.65, 0.05)
     add(new T.BoxGeometry(0.15, 0.01, 0.045), silver, x, -0.43, -0.646, 0.05)
+  }
+  // 앞유리 아래의 긴 데크, 제상 송풍구, 알루미늄 장식
+  add(new T.BoxGeometry(1.98, .13, .6), dark, .37, -.376, -.83, .055)
+  add(new T.BoxGeometry(1.95, .012, .024), silver, .37, -.322, -.568)
+  for (const x of [-.39, .44, .98]) {
+    add(new T.BoxGeometry(.29, .016, .102), trim, x, -.298, -.968, .055)
+    for (let j = 0; j < 6; j++)
+      add(new T.BoxGeometry(.267, .009, .01), dark, x, -.29 - j*.0008, -1.006 + j*.015, .055)
   }
   // 센터 콘솔과 기어 레버·주차브레이크
   add(new T.BoxGeometry(0.26, 0.28, 0.86), dark, 0.44, -0.84, 0.04)

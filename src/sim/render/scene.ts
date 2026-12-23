@@ -8,12 +8,12 @@ import { tunnelDepth, yardTrack, type Track, type Weather } from '../core/track'
 import { hill, type Vehicle, type ControlState } from '../core/vehicle'
 
 const LIGHT = {
-  clear: { sun: 3.5, sky: 1.75, tint: 0xfff0d8, top: 0xdcebfa, low: 0x8e8d72, fog: 0.0042, exposure: 0.92 },
-  sunset: { sun: 3.1, sky: 1.25, tint: 0xffa65c, top: 0x9b82a8, low: 0x614b45, fog: 0.0052, exposure: 0.96 },
+  clear: { sun: 4.25, sky: 1.27, tint: 0xffe2b6, top: 0xc4dfff, low: 0x988772, fog: 0.0047, exposure: 0.92 },
+  sunset: { sun: 5.2, sky: 1.38, tint: 0xffad69, top: 0xa3ade6, low: 0x886052, fog: 0.0063, exposure: 1.08 },
   rain: { sun: 0.5, sky: 2.5, tint: 0xdfe6ec, top: 0xc8d2da, low: 0x80827a, fog: 0.0095, exposure: 0.86 },
   snow: { sun: 0.7, sky: 2.3, tint: 0xe8eef5, top: 0xdfe6ee, low: 0xb9bfc6, fog: 0.0105, exposure: 0.8 },
   fog: { sun: 0.35, sky: 2.5, tint: 0xeef1f3, top: 0xd5dbdf, low: 0x8c8f88, fog: 0.025, exposure: 0.86 },
-  night: { sun: 0.16, sky: 0.3, tint: 0x9db4e0, top: 0x5f76a3, low: 0x2b2a2a, fog: 0.0075, exposure: 1.05 },
+  night: { sun: 0.23, sky: 0.59, tint: 0x9db4e0, top: 0x839ac4, low: 0x635b51, fog: 0.0075, exposure: 1.05 },
 }
 // 물리 좌표 +x는 전방(-Z), +y는 오른쪽(+X).
 export function scene(
@@ -45,11 +45,12 @@ export function scene(
   const camera = new T.PerspectiveCamera(55, 1, 0.06, mobile ? 350 : 430)
   camera.layers.enable(1)
   const sun = new T.DirectionalLight(look.tint, look.sun),
-    toSun = weather === 'sunset' ? new T.Vector3(-68, 22, -44) : new T.Vector3(-46, 62, 30)
+    toSun = weather === 'sunset' ? new T.Vector3(-8.5, 13, -80) : new T.Vector3(-58, 48, -36)
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
   sun.shadow.bias = -0.0006
-  sun.shadow.normalBias = 0.05
+  sun.shadow.normalBias = 0.026
+  sun.shadow.radius=2.4
   const reach = mobile ? 38 : 52
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 230 })
   const hemi = new T.HemisphereLight(look.top, look.low, look.sky)
@@ -80,8 +81,11 @@ export function scene(
   const flakes = weather === 'snow' ? snowfall(mobile ? 1100 : 2600) : null
   if (flakes) world.add(flakes)
   const rear = mirrors(renderer, world, canvas, mobile, layout.kit, sedan)
-  const inside = cabin(sedan, options0.examiner, rear.glass)
+  const inside = cabin(sedan, options0.examiner)
   world.add(inside.root)
+  const driver = canvas.parentElement!.querySelector<HTMLElement>('.driver')
+  const glass = canvas.parentElement!.querySelector<HTMLElement>('.glass')
+  let lastPose = ''
   let previousV = 0,
     previousYaw = 0,
     last = performance.now(),
@@ -122,7 +126,9 @@ export function scene(
         dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)),
         clock = now / 1000
       last = now
+      // 첫 셰이더 컴파일과 탭 복귀 시간을 주행 프레임에 포함하지 않는다.
       const perf = adapt(now)
+      canvas.dataset.tier=String(tier)
       if (perf) {
         canvas.dataset.fps = perf.fps.toFixed(1)
         if (tier !== perf.level) {
@@ -174,6 +180,20 @@ export function scene(
       )
       const top = !!run?.top,
         walk = run?.walk ?? null
+      // 시선이 이동할 때 운전대와 계기판도 실내와 같은 초점 거리로 투영한다.
+      if (driver) {
+        const yaw = T.MathUtils.degToRad(c.gaze.yaw)
+        const pitch = T.MathUtils.degToRad(c.gaze.pitch)
+        const focal = 50 / Math.tan(T.MathUtils.degToRad(fov / 2))
+        rear.look(top || walk ? 0 : yaw, top || walk ? 0 : pitch, focal / 50)
+        const pose = top || walk ? '' : Math.abs(yaw) > 1.38
+          ? 'translateX(-300%)'
+          : `translate(${-focal * Math.tan(yaw)}cqh,${focal * Math.tan(pitch)}cqh) skewY(${-yaw * 16}deg)`
+        if (pose !== lastPose) {
+          driver.style.transform = lastPose = pose
+          if (glass) glass.style.transform = pose
+        }
+      }
       layout.update(a, c, run?.t ?? clock, run?.phase ?? 0, run?.help ?? false, run?.actors)
       if (walk) {
         const targets = { front: 0.25, right: Math.PI / 2, rear: Math.PI - 0.22, left: -Math.PI / 2 - 0.25 }

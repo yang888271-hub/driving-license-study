@@ -63,30 +63,55 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
   scale: number,
   wear = 0,
   wet = false,
+  laneWidth = 0,
 ) {
   const isStd = material instanceof T.MeshStandardMaterial
   material.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap2 = { value: map }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGround; varying vec2 vStrip;')
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         vec4 groundPos = vec4(transformed, 1.0);
+        vStrip=vec2(0.);
         #ifdef USE_INSTANCING
+          vStrip=vec2(position.x,0.5)*length(instanceMatrix[0].xyz);
           groundPos = instanceMatrix * groundPos;
         #endif
         vGround = (modelMatrix * groundPos).xyz;`,
       )
     let frag = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nuniform sampler2D detailMap2;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vGround; varying vec2 vStrip;\nuniform sampler2D detailMap2;',
+      )
       .replace(
         '#include <map_fragment>',
         `vec2 groundUv = vGround.xz + vec2(vGround.y * 0.7);
         float near = texture2D(detailMap2, groundUv * ${scale.toFixed(3)}).r;
         float far = texture2D(detailMap2, groundUv.yx * ${(scale * 0.137).toFixed(4)}).r;
+        float polish=0.0;
+        ${
+          laneWidth
+            ? `
+        // 차로 중심에서 약 80cm 양쪽은 바퀴가 지나가며 골재가 닳는다.
+        float margin = vStrip.y-abs(vStrip.x);
+        float lane=abs(mod(vStrip.x,${laneWidth.toFixed(2)})-${(laneWidth * 0.5).toFixed(2)});
+        float path=abs(lane-.78+(far-.5)*.29);
+        float drift=texture2D(detailMap2,groundUv*.028+vec2(.2,.5)).r;
+        polish=(1.0-smoothstep(.04,.46,path))*smoothstep(2.9,3.4,vStrip.y);
+        float grit=texture2D(detailMap2,groundUv*.86).r;
+        float verge=1.0-smoothstep(.0,.58,margin);
+        diffuseColor.rgb*=mix(vec3(.73,.78,.84),vec3(.53,.56,.59),polish)*
+          (.92+(grit-.5)*.43+(drift-.5)*1.14);
+        diffuseColor.rgb*=1.0-verge*.36;
+        diffuseColor.rgb+=vec3(.018,.014,.009)*smoothstep(.32,.82,grit)*verge;
+        `
+            : ''
+        }
         float puddle = ${wet ? 'smoothstep(0.53, 0.66, far * 0.68 + near * 0.34)' : '0.0'};
-        diffuseColor.rgb *= near * 2.0 * mix(0.72, 1.28, far) * mix(1.0, 0.74, puddle);
+        diffuseColor.rgb *= near * 2.0 * mix(0.58, 1.42, far) * mix(1.0, 0.74, puddle);
         ${wear ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1), smoothstep(${(1 - wear).toFixed(2)}, 1.0, near * 0.7 + far * 0.62));` : ''}`,
       )
     if (isStd) {
@@ -97,7 +122,7 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
           roughnessFactor = ${
             wet
               ? 'mix(clamp(roughnessFactor * mix(0.8, 1.35, near), 0.16, 0.68), 0.055, puddle)'
-              : 'clamp(roughnessFactor * mix(0.84, 1.12, near), 0.18, 1.0)'
+              : 'clamp(roughnessFactor * mix(0.82, 1.04, near) - polish*.19, 0.18, 1.0)'
           };`,
         )
         .replace(
@@ -109,11 +134,11 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
     }
     shader.fragmentShader = frag
   }
-  material.customProgramCacheKey = () => `ground-${scale}-${wear}-${wet}-${isStd}`
+  material.customProgramCacheKey = () => `ground-${laneWidth}-${scale}-${wear}-${wet}-${isStd}`
   return material
 }
 export type Surface = 'asphalt' | 'grass' | 'concrete' | 'paving' | 'paint' | 'plain'
-export function surfaces(weather: Weather) {
+export function surfaces(weather: Weather, city = false) {
   const wet = weather === 'rain',
     snow = weather === 'snow'
   // 눈이 쌓인 면은 원래 색보다 밝게 한다.
@@ -128,15 +153,16 @@ export function surfaces(weather: Weather) {
   const materials: Record<Surface, T.Material> = {
     asphalt: ground(
       new T.MeshStandardMaterial({
-        roughness: wet ? 0.28 : 0.88,
+        roughness: wet ? 0.26 : 0.8,
         metalness: wet ? 0.14 : 0.02,
-        color: wet ? 0x767c84 : 0xffffff,
+        color: wet ? 0x979ea8 : 0xffffff,
         envMapIntensity: wet ? 1.75 : 0.52,
       }),
       maps.asphalt,
       0.42,
       0,
       wet,
+      city ? 3.5 : 3,
     ),
     grass: ground(new T.MeshLambertMaterial({ color: wet ? 0xaab4a2 : 0xffffff }), maps.grass, 0.31),
     concrete: ground(new T.MeshLambertMaterial(), maps.concrete, 0.36),
@@ -151,7 +177,12 @@ export function surfaces(weather: Weather) {
     plain: new T.MeshLambertMaterial(),
   }
   if (snow) {
-    for (const [name, r] of [['asphalt', 3.1], ['concrete', 1.6], ['paving', 2.1], ['paint', 0.95]] as const)
+    for (const [name, r] of [
+      ['asphalt', 3.1],
+      ['concrete', 1.6],
+      ['paving', 2.1],
+      ['paint', 0.95],
+    ] as const)
       (materials[name] as T.MeshStandardMaterial).color.copy(white(r))
   }
   return {
@@ -164,7 +195,10 @@ export function surfaces(weather: Weather) {
 }
 /** 같은 모양을 한 번에 그리는 묶음 */
 export function batcher(world: T.Scene) {
-  const groups = new Map<string, { geo: T.BufferGeometry; mat: T.Material; items: [T.Matrix4, T.Color][]; cast: boolean }>()
+  const groups = new Map<
+    string,
+    { geo: T.BufferGeometry; mat: T.Material; items: [T.Matrix4, T.Color][]; cast: boolean }
+  >()
   const meshes: T.InstancedMesh[] = []
   return {
     add(geo: T.BufferGeometry, mat: T.Material, matrix: T.Matrix4, color: T.ColorRepresentation, cast = false) {

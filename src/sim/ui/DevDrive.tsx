@@ -133,6 +133,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       steer = field('steer')
     const pedals = host.querySelectorAll<HTMLElement>('.pedal')
     const wheel = field('wheel'),
+      grip = host.querySelector<SVGElement>('.grip')!,
       needles = [field('speedNeedle'), field('rpmNeedle')],
       lamps = host.querySelectorAll<HTMLElement>('[data-lamp]'),
       clock = field('clock'),
@@ -398,6 +399,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       const angle = c.steer * (config.current.fast ? 180 : 540)
       steer.textContent = '조향 ' + Math.round(angle) + '°'
       wheel.style.transform = 'rotate(' + angle + 'deg)'
+      grip.style.transform = 'rotate(' + (toggles.current.top ? angle : 26 * Math.tanh(angle / 38)) + 'deg)'
       ;[Math.abs(a.v * 3.6) / 140, a.rpm / 6000].forEach((part, i) => {
         needles[i].style.transform = 'rotate(' + (-120 + 240 * Math.min(1, part)) + 'deg)'
       })
@@ -530,6 +532,8 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       className={
         'drive' + (portrait ? (rotate ? ' rotated' : ' upright') : '') + (prefs.reduce ? ' reduced' : '')
       }
+      data-top={top}
+      data-weather={session?.cfg.weather}
       data-exam={session?.cfg.mode === 'exam' && !replay}
       data-replay={!!replay}
       data-walk={boarded && walking}

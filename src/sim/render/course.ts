@@ -9,7 +9,7 @@ import { buildings } from './buildings'
 import { randomSource } from './landscape'
 
 const FONT = '"Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
-const asphalt = 0x6d6f71,
+const asphalt = 0x62646a,
   white = 0xeceeee,
   yellow = 0xf0ae1c,
   concrete = 0xb4b6b3,
@@ -31,7 +31,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     lit = night || dusk,
     snow = weather === 'snow'
   const ground = (p: { x: number; y: number }) => track.height(p.x, p.y)
-  const skin = surfaces(weather),
+  const skin = surfaces(weather,!!track.city),
     flora = plants(mobile, snow),
     cube = new T.BoxGeometry(),
     tube = new T.CylinderGeometry(0.5, 0.5, 1, 10),
@@ -68,9 +68,12 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   const pole = (p: Point, r: number, h: number, color = steel, base = 0) =>
     put(tube, skin.materials.plain, p, base + h / 2, [r * 2, h, r * 2], color, true)
   function tree(p: Point, size: number, tall = false) {
+    const floor=track.city?.14:-.117
+    fleet.contact.fixed(p,floor,size*.95,size*.88,.39)
+    fleet.contact.fixed(p,floor+.002,1.35,1.25,.56)
     const spin = random() * 6.3,
       hue = new T.Color().setHSL(0.2 + random() * 0.07, 0.24, 0.72 + random() * 0.16).getHex()
-    const scale = [size * (tall ? 0.9 : 1), size, size * (tall ? 0.9 : 1)]
+    const scale = [size * (tall ? 1.05 : 1.18), size, size * (tall ? 1.05 : 1.18)]
     put(tall ? flora.tall : flora.round[random() > 0.5 ? 1 : 0], flora.leaves, p, 0, scale, hue, true, 0, spin)
     put(flora.trunk, flora.bark, p, 0, scale, 0x5d4c3d, true, 0, spin)
   }
@@ -241,6 +244,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     mesh.renderOrder = 1
   }
   const pools: T.Matrix4[] = []
+  const lampPositions: number[] = []
   function streetlight(p: Point, side: number) {
     pole(p, 0.075, 8.2, 0x70787d)
     const arm = offset(p, 0, -side * 1.1),
@@ -248,6 +252,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     put(cube, skin.materials.plain, arm, 8.15, [2.3, 0.08, 0.09], 0x70787d, true)
     put(cube, lit ? lampOn : skin.materials.plain, head, 8.08, [0.62, 0.1, 0.24], lit ? 0xffe3b0 : 0xd7dadb)
     if (lit) {
+      lampPositions.push(head.y, ground(head) + 7.98, -head.x)
       const spot = offset(p, 0, -side * 2.6)
       pools.push(
         new T.Matrix4().compose(
@@ -295,7 +300,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   const land = new T.Mesh(new T.PlaneGeometry(9000, 9000), skin.materials.grass.clone())
   land.material.onBeforeCompile = skin.materials.grass.onBeforeCompile
   land.material.customProgramCacheKey = () => 'land'
-  ;(land.material as T.MeshLambertMaterial).color.multiply(new T.Color(snow ? 0xf2f6fb : track.city ? 0x7d8465 : 0x6f8148))
+  ;(land.material as T.MeshLambertMaterial).color.multiply(new T.Color(snow ? 0xf2f6fb : track.city ? 0x666d51 : 0x5d743f))
   land.rotation.x = -Math.PI / 2
   land.position.y = -0.13
   land.receiveShadow = true
@@ -400,7 +405,14 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
         const sides = narrow ? [1] : [1, -1]
         for (const side of sides) {
           const edge = side > 0 ? 0 : -3.5
-          if (n % 4 === 1) tree(at(mid, edge + side * 6.7), 5.6 + random() * 1.8, n % 8 === 5)
+          if (n % 4 === 1) {
+            const bed=at(mid,edge+side*6.92)
+            box(bed,1.45,3.6,0x463932,.139,.024)
+            for(const r of [-.77,.77]) box(offset(bed,0,r),.09,3.76,concrete,.18,.14)
+            for(const f of [-1.84,1.84])box(offset(bed,f,0),1.61,.09,concrete,.18,.14)
+            tree(bed,6.7+random()*2.1,n%8===5)
+            for(const f of [-1.17,1.17])put(flora.far,flora.leaves,offset(bed,f,0),-.39,[1.78,1.22,1.52],0xafcb78,false,0,mid+f)
+          }
           if (n % 8 === 3) streetlight(at(mid, edge + side * 6.1), side)
           if (n % 13 === 6) {
             // 분전함과 쓰레기통
@@ -419,6 +431,10 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
               style = (['brick', 'tile', 'glass', 'tile', 'brick'] as const)[Math.floor(random() * 5)]
             if (vacant(p, q, deep, long)) {
               block.block(p, deep, long, 4.1 + floors * 3.2, style, 0)
+              const front=offset(p,0,-side*(deep*.5+.32))
+              fleet.contact.fixed(front,.15,4.2,long*1.22,.52)
+              box(front,.92,long,0x373b42,4.19,.22)
+              for(let f=-long/2;f<=long/2;f+=long/4)box(offset(front,f,side*.18),.35,.36,0x555b61,2.05,4.1)
               block.shops(p, -side * (deep / 2), long - 0.8, Math.floor(random() * 8))
             }
           }
@@ -599,6 +615,16 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     grounds()
   }
   function grounds() {
+    // 시험장 가장자리의 낮은 생울타리와 수목
+    for(let i=0;i<32;i++){
+      const p=at(i*.95-4,-6.42+.2*Math.sin(i))
+      put(flora.far,flora.leaves,p,-1.12,[3.1,2.15+.14*Math.sin(i*3),2.8],0xbacc8f,false,0,i*.76)
+      if(i%9===4)tree(offset(p,0,-.7),7.9+Math.sin(i),false)
+    }
+    for(let i=0;i<15;i++){
+      const p=at(i*.84+3,4.65)
+      put(flora.far,flora.leaves,p,-.76,[1.65,1.38,1.9],0xb7c488,false,0,i)
+    }
     // 시험장 본관은 출발점에서 정면으로 보인다. 이름은 지어낸 것이다.
     const main: Point = { x: 178, y: 6, yaw: 0 }
     block.block(main, 58, 15, 14.5, 'tile')
@@ -638,6 +664,8 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     for (const r of [-1.9, 1.9]) pole({ ...offset({ x: 45, y: -12, yaw: -0.18 }, 0, r) }, 0.07, 4.2, 0x6b7378)
     // 응시자 대기 천막
     const tent: Point = { x: 15, y: 9.8, yaw: 0 }
+    fleet.contact.fixed(tent,.017,7.9,14,.41)
+    for(const side of [-1,1])box(offset(tent,0,side*2.6),.08,11.3,0x194c78,2.49,.24)
     box(tent, 6.6, 12, 0xa9a49c, -0.06, 0.13)
     for (const f of [-5, 0, 5]) for (const r of [-2.4, 2.4]) pole(offset(tent, f, r), 0.045, 2.6, 0xe5e8ea)
     for (const side of [-1, 1]) {
@@ -687,6 +715,16 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   }
   for (const b of chunks.values()) b.build()
   block.build()
+  if (lampPositions.length) {
+    const positions = new T.BufferGeometry()
+    positions.setAttribute('position', new T.Float32BufferAttribute(lampPositions, 3))
+    const glow = new T.PointsMaterial({
+      map: halo, color: 0xffda96, size: 5.2, transparent: true,
+      opacity: night ? .86 : .35, blending: T.AdditiveBlending, depthWrite: false,
+    })
+    bulbs.push(glow)
+    world.add(new T.Points(positions, glow))
+  }
   let poolMesh: T.InstancedMesh | null = null
   if (pools.length) {
     poolMesh = new T.InstancedMesh(

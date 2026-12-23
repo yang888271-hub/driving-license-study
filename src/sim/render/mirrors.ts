@@ -36,29 +36,53 @@ export function mirrors(
       new T.MeshBasicMaterial({ map: target.texture, depthTest: false, depthWrite: false }),
     )
     overlay.add(mesh)
-    return { el, side, target, camera, mesh }
+    return { el, side, target, camera, mesh, home: new T.Vector2(), offset: new T.Vector2() }
   })
   let index = 0
+  let yaw = 0, pitch = 0, focal = 1, aspect = 1
+  // 거울 테두리의 터치 영역과 후방 영상을 같은 위치로 옮긴다.
+  function project() {
+    for (const { el, mesh, home, offset } of views) {
+      const fixed = el.matches('.held,.zoomed')
+      const direction = Math.atan(home.x * aspect / focal) - yaw
+      const x = fixed || !yaw ? home.x : Math.abs(direction) > 1.52
+        ? Math.sign(direction) * 4 : Math.tan(direction) * focal / aspect
+      const y = fixed ? home.y : home.y - focal * Math.tan(pitch)
+      mesh.position.set(x, y, 0)
+      const dx = (x - home.x) * aspect * 50, dy = (home.y - y) * 50
+      if (offset.x !== dx || offset.y !== dy) {
+        offset.set(dx, dy)
+        el.style.translate = dx || dy ? `${dx}cqh ${dy}cqh` : ''
+      }
+    }
+  }
   function layout() {
-    for (const { el, mesh } of views) {
+    for (const { el, mesh, home } of views) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight
       // 둥근 테두리 밖으로 모서리가 나오지 않게 조금 작게 그린다.
       mesh.scale.set((2 * (el.offsetWidth - 8)) / w, (2 * (el.offsetHeight - 8)) / h, 1)
-      mesh.position.set(
+      aspect = w / Math.max(h, 1)
+      home.set(
         (2 * el.offsetLeft + el.offsetWidth) / w - 1,
         1 - (2 * el.offsetTop + el.offsetHeight) / h,
-        0,
       )
       mesh.renderOrder = el.classList.contains('zoomed') ? 2 : 1
     }
+    project()
   }
   const observer = new ResizeObserver(layout)
   views.forEach(({ el }) => observer.observe(el))
   observer.observe(canvas)
   layout()
   return {
-    glass: { left: views[0].target.texture, right: views[2].target.texture },
+    look(horizontal: number, vertical: number, scale: number) {
+      if (yaw === horizontal && pitch === vertical && focal === scale) return
+      yaw = horizontal
+      pitch = vertical
+      focal = scale
+      project()
+    },
     draw(a: Vehicle, height: number, left: number, right: number) {
       const { camera, side, target } = views[index++ % 3]
       rig.position.set(a.y, height, -a.x)

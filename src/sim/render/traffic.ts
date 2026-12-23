@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { tunnelDepth, type Point, type Track, type Weather } from '../core/track'
 import type { Actor, Look } from '../traffic/city'
+import {contactShadows} from './contact'
 import { models } from './models'
 
 const PAINT = [0xe8eaec, 0x2d3238, 0x9aa3ab, 0x1f3f6b, 0xf2f2ee, 0x7a1f22, 0xb9bfc4, 0x4a5a4c]
@@ -9,7 +10,7 @@ export type Extra = { look: Look; at: Point; color: number; ground?: number }
 export type Person = { at: Point; tone: number; walk?: boolean; sit?: boolean; scale?: number }
 
 export function trafficView(world: T.Scene, track: Track, weather: Weather, mobile: boolean) {
-  const kit = models()
+  const kit = models(), contact=contactShadows(world)
   const fleets = new Map<Look, { mesh: T.InstancedMesh; n: number; close: number }>()
   const cloth = new T.MeshLambertMaterial(),
     limb = new T.CapsuleGeometry(0.5, 1, 3, 8),
@@ -57,6 +58,11 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather, mobi
     const f = fleet(look)
     const away = Math.hypot(p.x - eye.x, p.y - eye.y)
     if (f.n >= 14 || (mobile && away > 260)) return
+    const len=kit.get(look).length
+    if(away<110){
+      contact.add(p,h+.027,look==='bike'?1.35:3.55,len*1.42,.32)
+      contact.add(p,h+.029,look==='bike'?.82:2.35,len*1.06,.7)
+    }
     f.close = Math.min(f.close, away)
     pose(p, h)
     f.mesh.setMatrixAt(f.n, root.matrix)
@@ -67,7 +73,8 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather, mobi
   }
   function person(p: Person, t: number, h = 0) {
     if (nLimb + 8 > 330) return
-    pose(p.at, h)
+    pose(p.at,h)
+    contact.add(p.at,h+.024,.99,.8,.47)
     const { tone } = p,
       top = CLOTHES[tone % 8],
       legs = [0x23272f, 0x39424f, 0x5b5145][tone % 3],
@@ -87,8 +94,9 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather, mobi
     place(heads, nHead++, 0, y(1.645), 0.022, 0.222, 0.22, 0.23, tone % 4 === 3 ? 0x6b4a2f : 0x1d1916)
   }
   return {
-    kit,
+    kit,contact,
     draw(actors: Actor[], t: number, from: { x: number; y: number }, extras: Extra[] = [], crowd: Person[] = []) {
+      contact.reset()
       eye = from
       nLimb = nHead = nGlow = 0
       for (const f of fleets.values()) {
@@ -130,6 +138,7 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather, mobi
           glow(0.75, 2.6, length / 2 + 0.05, 0.26, 0.17, flash ? 0x5b1114 : 0xff2020)
         }
       }
+      contact.finish(from)
       for (const [m, n] of [
         ...[...fleets.values()].map((f) => [f.mesh, f.n] as const),
         [limbs, nLimb],
@@ -148,6 +157,7 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather, mobi
       }
     },
     dispose() {
+      contact.dispose()
       kit.dispose()
       for (const f of fleets.values()) f.mesh.dispose()
       for (const x of [limbs, heads, glows, cloth, limb, ball, glowMat]) x.dispose()

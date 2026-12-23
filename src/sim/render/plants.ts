@@ -99,7 +99,18 @@ export function plants(mobile: boolean, snow = false) {
     leaves.color.setRGB(1.5, 1.25, 2)
     leaves.emissive.setRGB(0.3, 0.33, 0.37)
   }
-  const bark = new T.MeshLambertMaterial()
+  const grain = painted(128, 256, (ctx) => {
+    const rng = randomSource(17)
+    ctx.fillStyle = '#dcd6ce'
+    ctx.fillRect(0, 0, 128, 256)
+    for (let i = 0; i < 820; i++) {
+      ctx.fillStyle = i % 3 ? '#352c2044' : '#ffffff55'
+      const x = rng() * 128,
+        y = rng() * 256
+      ctx.fillRect(x, y, 1 + rng() * 4, 4 + rng() * 45)
+    }
+  })
+  const bark = new T.MeshLambertMaterial({ map: grain })
   const dense = mobile ? 0.62 : 1
   return {
     leaves,
@@ -111,6 +122,7 @@ export function plants(mobile: boolean, snow = false) {
     dispose() {
       leaf.dispose()
       leaves.dispose()
+      grain.dispose()
       bark.dispose()
     },
   }

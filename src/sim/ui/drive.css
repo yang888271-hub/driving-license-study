@@ -74,11 +74,13 @@ body:has(.drive) {
   width: var(--mirror);
   aspect-ratio: 2;
   background: transparent;
-  border: 4px solid #16202c;
+  border: 4px solid #10141a;
   border-radius: 15px;
   box-shadow:
-    inset 0 1px 0 #ffffff28,
-    0 0 0 2px #58697b,
+    inset 0 2px 6px #0008,
+    inset 0 10px 18px #a2dbff1a,
+    0 -1px 0 2px #64707b,
+    0 2px 0 2px #08090e,
     0 8px 20px #0007;
   z-index: 2;
 }
@@ -90,6 +92,16 @@ body:has(.drive) {
 }
 .drive .room {
   left: calc(50% - var(--mirror) / 2);
+}
+.drive .room::before {
+  content: '';
+  position: absolute;
+  width: 18%;
+  left: 41%;
+  bottom: calc(100% + 5px);
+  height: calc(var(--t) + 4px);
+  background: linear-gradient(90deg, #090c11, #41464c 25%, #0a0c10 85%);
+  pointer-events: none;
 }
 .drive .mirror:is(.held, .zoomed) {
   width: calc(1.8 * var(--mirror));
@@ -140,14 +152,22 @@ body:has(.drive) {
   right: var(--r);
   top: calc(var(--t) + var(--mirror) / 2 + 10px);
 }
+.drive[data-weather='sunset'] {
+  --sun-glow: #ffb47169;
+}
+.drive[data-weather='night'] {
+  --sun-glow: #0a14299c;
+}
 .drive .dash {
   position: absolute;
   inset: auto 0 0;
   height: calc(var(--b) + 184px);
   text-align: center;
   background:
+    linear-gradient(var(--sun-glow, #b6dbff28), transparent 16%),
+    radial-gradient(ellipse 32% 95% at 50% 52%, #040609 55%, #10151a 65%, #04070a 68%, #ffffff25 70%, transparent 74%),
     linear-gradient(#0000, #0008 72%),
-    repeating-radial-gradient(circle at 30% 20%, #ffffff06 0 1px, #0000 1px 3px),
+    repeating-linear-gradient(115deg, #ffffff04 0 1px, transparent 1px 3px),
     linear-gradient(#53585f, #2c3035 11%, #181b1f 58%, #0d0f12);
   border-top: 2px solid #7d848c;
   border-radius: 50% 50% 0 0 / 16px 16px 0 0;
@@ -202,9 +222,12 @@ body:has(.drive) {
   bottom: var(--b);
   width: var(--pedal);
   height: min(40cqh, 186px);
-  border: 2px solid #8394a8;
-  border-radius: 16px;
-  background: #101e30de;
+  border: 2px solid #88929e;
+  border-radius: 13px;
+  background:
+    linear-gradient(#8ba0b325, transparent 28%, #080d15f5 72%),
+    repeating-linear-gradient(#1f252d 0 5px, #080b10 6px 9px, #474e59 10px 11px);
+  box-shadow: inset 0 0 0 4px #10151c, inset 0 0 12px 6px #0009, 0 5px 8px #0009;
   display: flex;
   flex-direction: column;
   justify-content: end;
@@ -428,7 +451,11 @@ body:has(.drive) {
 }
 .drive .glass {
   position: absolute;
+  isolation: isolate;
   inset: 0 0 calc(174px + var(--b));
+  background:
+    linear-gradient(#10344b47, transparent 21%, transparent 87%, #10162536),
+    radial-gradient(ellipse at center, transparent 53%, #07162928);
   pointer-events: none;
   overflow: hidden;
 }
@@ -593,6 +620,8 @@ body:has(.drive) {
 }
 .drive .dial {
   height: 122px;
+  border-radius: 50%;
+  box-shadow: 0 -1px 1px #ced6dc80, 0 3px 6px #000d, 0 0 0 3px #0a0b0e;
   flex: none;
 }
 .drive .needle {
@@ -766,4 +795,138 @@ body:has(.drive) {
   50% {
     transform: translateY(4px);
   }
+}
+
+/* 운전석 시야에서는 운전대 너머로 두 계기와 중앙 표시창을 본다. */
+.drive .grip { position: absolute; inset: 0; }
+.drive[data-top='false'] .driver {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% 83%;
+  --rim-size: min(96cqh, 72cqw);
+}
+.drive[data-top='false'] .wheel {
+  width: var(--rim-size);
+  aspect-ratio: 1;
+  top: calc(59.5cqh - var(--rim-size) * .05);
+  left: calc(50% - var(--rim-size) / 2);
+  bottom: auto;
+  pointer-events: auto;
+  filter: drop-shadow(0 1cqh 1.4cqh #000c);
+}
+.drive[data-top='false'] .wheel svg { display: block; }
+.drive[data-top='false'] .dash {
+  top: 66cqh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(var(--rim-size) * .92);
+  height: 48cqh;
+  padding: 10cqh 0 0;
+  border-radius: 48% 48% 15% 15% / 42% 42% 20% 20%;
+  background:
+    linear-gradient(var(--sun-glow, #b6dbff22), transparent 18%),
+    radial-gradient(ellipse 52% 70% at 50% 65%, #05080b 77%, #131920 81%, #06070a 85%, #49505a 88%, #16191d 94%);
+  box-shadow: 0 -1cqh 3cqh #0007, inset 0 .45cqh .5cqh #ffffff26;
+  gap: 1.2cqh;
+}
+.drive[data-top='false'] .cluster {
+  min-width: 0;
+  width: 24cqh;
+  text-align: center;
+  font-size: clamp(10px,1.6cqh,16px);
+  line-height: 1.28;
+}
+.drive[data-top='false'] .dial { height: min(12.8cqh,9cqw); }
+.drive[data-top='false'] .readings { font-size: clamp(10px,1.55cqh,16px); gap: .8cqh; }
+.drive[data-top='false'] .readings b { font-size: 4.4cqh; }
+.drive[data-top='false'] .readings strong {
+  min-width: 3.8cqh;
+  line-height: 3.8cqh;
+  font-size: 3cqh;
+  border-radius: .65cqh;
+}
+.drive[data-top='false'] .lamps { gap: .45cqh; height: 3cqh; }
+.drive[data-top='false'] .lamps svg { width: 1.55cqh; height: 1.8cqh; }
+.drive[data-top='false'] .details { font-size: clamp(9px,1.45cqh,14px); margin-top: .3cqh; }
+.drive[data-top='false'] .mirror:is(.left,.right):not(.held,.zoomed) {
+  top: 47cqh;
+  width: min(16cqw,24cqh);
+  border-radius: 18% 21% 18% 22%;
+  box-shadow: inset 0 3px 5px #0009,0 -2px 0 3px #545b62,0 3px 0 5px #0b0e14,0 9px 12px #0006;
+}
+.drive[data-top='false'] .room:not(.held,.zoomed) {
+  left: auto;
+  right: 12%;
+  width: min(19cqw,29cqh);
+}
+.drive[data-top='false'] .mirror:is(.left,.right):is(.held,.zoomed) { top: 25cqh; }
+.drive[data-top='false'] :is(.pause,.overhead) { top: var(--t); }
+.drive[data-top='false'] header { top: var(--t); max-width: 36%; }
+.drive[data-top='false'] .glass { bottom: 30cqh; }
+.drive[data-top='false'] :is(.switches button,.pause,.overhead,aside) {
+  background: linear-gradient(#2f353cfa,#0e1115fa);
+  border: 1px solid #737b85;
+  box-shadow: inset 0 1px 1px #ffffff24, 0 3px 6px #0008;
+}
+.drive[data-top='false'] .switches .lit { background: #095646; }
+.drive[data-top='false'] .pedal { height: min(32cqh,185px); }
+@container (height < 590px) or (width < 930px) {
+  .drive[data-top='false'] .dash { padding-top: 9cqh; }
+  .drive[data-top='false'] .cluster { width: 30cqh; }
+  .drive[data-top='false'] .dial { height: 9.5cqh; }
+  .drive[data-top='false'] .details { position: absolute; top: 16cqh; left: -35%; width: 33%; }
+  .drive[data-top='false'] .switches button { min-height: 38px; }
+}
+
+.drive[data-top='false'] .spokes { display: none; }
+.drive[data-top='false'] .mirror:is(.left,.right):not(.held,.zoomed)::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 5px);
+  height: 6cqh;
+  width: 38%;
+  left: 4%;
+  background: linear-gradient(90deg,#13171b,#32383e 68%,#121419);
+  clip-path: polygon(0 0,45% 0,100% 100%,0 100%);
+  pointer-events: none;
+}
+.drive[data-top='false'] .mirror.right::after { transform: scaleX(-1) translateX(-140%); }
+.drive[data-top='false'] .glass {
+  background:
+    linear-gradient(#08131fcc, transparent 13%, transparent 85%, #08132140),
+    radial-gradient(ellipse at center, transparent 54%, #07162938);
+}
+.drive[data-top='false'] .glass:before,
+.drive[data-top='false'] .glass:after { display: none; }
+.drive[data-top='false'] .driver::before {
+  content: '';
+  position: absolute;
+  inset: 68cqh -15% 0;
+  mask-image: linear-gradient(90deg, transparent, black 13%, black 87%, transparent);
+  background:
+    repeating-linear-gradient(85deg, #0001 0 1px, transparent 1px 3px),
+    linear-gradient(transparent, #0c101427 15%, #11131780 58%, #090d12cf);
+}
+.drive[data-top='false'] .wheel { clip-path: circle(50%); }
+.drive[data-top='false'] .dash { border-top: 2px solid #62676c; }
+.drive[data-top='false'] .driver .lamps i:not(.on) { color: #47525c; }
+@container (height < 590px) or (width < 930px) {
+  .drive[data-top='false'] .cluster { font-size: clamp(9px,2.2cqh,12px); }
+  .drive[data-top='false'] .lamps svg { width: 1.95cqh; height: 2.1cqh; }
+  .drive[data-top='false'] .switches { bottom: 3px; }
+  .drive[data-top='false'] .readings { white-space: nowrap; }
+  .drive[data-top='false'] .details,
+  .drive[data-top='false'] [data-field='rpm'] {
+    position: absolute;
+    top: 14cqh;
+    width: min(18cqw, 31cqh);
+    left: calc(-50cqw + 50% + var(--l) + var(--pedal) + 1cqw);
+    white-space: normal;
+    font-size: clamp(9px, 2.45cqh, 13px);
+    text-shadow: 0 1px 3px black;
+  }
+  .drive[data-top='false'] .details { top: 18cqh; }
+  .drive[data-top='false'] [data-field='status'] { max-height: 5.4cqh; overflow: auto; }
+
 }

@@ -153,7 +153,15 @@ function car(suv: boolean): Parts {
       box(0, 0.36 + h * 0.5, 2.28, 1.38, 0.12, 0.07, TRIM),
       box(0.46, 0.31 + h * 0.4, 2.31, 0.12, 0.06, 0.08, 0xadb5bd),
       box(0, 1.44 + h * 1.3, suv ? 1.15 : 0.68, 0.04, 0.09, 0.16, TRIM),
-      ...lamps(2.27, 2.29, 0.66, 0.66 + h),
+      ...lamps(2.35, 2.29, 0.66, 0.69 + h),
+      ...Array.from({length:4},(_,i)=>box(0,.56+h+i*.032,-2.354,.9,.011,.014,0x606970)),
+      ...[-1,1].flatMap(side=>[
+        box(side*.68,.675+h,-2.326,.405,.195,.046,0x141c25),
+        box(side*.675,.743+h,-2.388,.326,.022,.012,0xe3f8ff),
+        box(side*.56,.67+h,-2.388,.075,.063,.012,0x6c7b85),
+        box(side*.72,.42+h*.6,-2.319,.144,.055,.032,0x485363),
+        box(side*.625,.354+h*.5,-2.341,.24,.022,.028,0x9ea9b4),
+      ]),
       plate(-2.345, 0.46 + h * 0.7),
       plate(2.325, 0.64 + h),
       ...[-1, 1].flatMap((side) => [
@@ -343,6 +351,11 @@ export function models() {
       )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vTinted;')
+      .replace('#include <opaque_fragment>',`
+        float glass=(1.-vTinted)*smoothstep(.006,.011,vColor.b-vColor.r);
+        float fresnel=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
+        outgoingLight+=glass*(.055+.36*fresnel)*vec3(.43,.63,.83);
+        #include <opaque_fragment>`)
       .replace(
         '#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.6, 0.2, vTinted);',

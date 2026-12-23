@@ -20,28 +20,25 @@ export function noise(size: number, random: () => number) {
       j = Math.floor(y)
     const a = smooth(x - i),
       b = smooth(y - j)
-    return (
-      (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b
-    )
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b
   }
 }
 
-
 const mood = {
   clear: {
-    sky: ['#2f6fb4', '#6ea6d8', '#bcd6e8', '#dfe8ea'],
+    sky: ['#084286', '#287ec4', '#91c6e9', '#fff2cf'],
     cloud: [250, 251, 253],
-    cover: 1.16,
-    hills: ['#a9b6c0', '#8d9ca4', '#76877f', '#5d7058'],
+    cover: 1.12,
+    hills: ['#a0b8ce', '#7f9eb2', '#557f92', '#345d68'],
     fog: 0xc6d5dd,
     glow: 90,
   },
   sunset: {
-    sky: ['#1e2b4e', '#6d4b6e', '#d66e4e', '#f7b46a'],
+    sky: ['#192854', '#525889', '#f48a68', '#ffda91'],
     cloud: [248, 178, 136],
-    cover: 1.08,
+    cover: 1.01,
     hills: ['#9a727a', '#75586c', '#534157', '#382d3f'],
-    fog: 0xd29a7c,
+    fog: 0xffb07f,
     glow: 155,
   },
   rain: {
@@ -93,70 +90,105 @@ export function panorama(weather: Weather, mobile: boolean) {
   look.sky.forEach((c, i) => gradient.addColorStop([0, 0.45, 0.82, 1][i], c))
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, w, h)
-  const octaves = [10, 21, 43, 88, 180, 370].map((size) => noise(size, random))
+  const octaves = [15, 31, 63, 126, 251, 490].map((size) => noise(size, random))
   const half = Math.floor(h / 2),
     pixels = ctx.getImageData(0, 0, w, half),
-    sunX = weather === 'sunset' ? 1480 : 2510,
-    sunY = weather === 'sunset' ? 426 : 235
+    sunX = weather === 'sunset' ? 2117 : 2710,
+    sunY = weather === 'sunset' ? 406 : 54
+  const dusk = weather === 'sunset'
+  const clear = weather === 'clear'
+  const saturate = (x: number) => Math.max(0, Math.min(1, x))
+  // 구름층을 원근 투영한 다음, 빛이 닿는 쪽의 밀도 차로 가장자리와 그늘을 그린다.
+  const density = new Float32Array(half * w)
   for (let y = 0; y < half; y++) {
-    // 지평선에 가까울수록 구름이 얇고 납작하게 겹쳐 보인다.
-    const lift = 1 - y / half,
-      stretch = 0.35 + 0.65 * lift
+    const z = y / half,
+      depth = 0.14 / (1.31 - z)
     for (let x = 0; x < w; x++) {
-      let density = 0,
-        upper = 0
-      for (let i = 0; i < octaves.length; i++) {
-        const weight = 0.55 ** i
-        density += octaves[i](x / w, ((y / half) * 0.36) / stretch) * weight
-        upper += octaves[i](x / w, ((Math.max(0, y - 3) / half) * 0.36) / stretch) * weight
+      const u = x / w,
+        v = depth + 0.024 * octaves[0](u, depth + 0.23)
+      let mass = 0,
+        amp = 1
+      for (const n of octaves) {
+        mass += amp * n(u, v)
+        amp *= 0.565
       }
-      const alpha = T.MathUtils.clamp((density - look.cover) * 2.6, 0, 1) * (0.35 + 0.6 * lift)
-      // 구름 위쪽 가장자리는 햇빛을 받아 밝고 아래쪽은 그림자가 진다.
-      const rim = T.MathUtils.clamp((density - upper) * 1.8, -0.1, 0.16)
-      const shade = 1 - T.MathUtils.clamp((density - look.cover - 0.2) * 0.58, 0, 0.26) + rim
-      const dist2 = (x / k - sunX) ** 2 + (y / k - sunY) ** 2
-      const glow =
-        look.glow * (Math.exp(-dist2 / 68000) * 0.85 + Math.exp(-dist2 / 4200) * 1.35)
-      const j = (y * w + x) * 4
-      for (let c = 0; c < 3; c++)
-        pixels.data[j + c] = Math.min(
-          255,
-          pixels.data[j + c] + alpha * (look.cloud[c] * shade - pixels.data[j + c]) + glow * (1 - (weather === 'sunset' ? 0.34 : 0.22) * c),
-        )
+      density[y * w + x] = mass
+    }
+  }
+  for (let y = 0; y < half; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x,
+        j = i * 4,
+        z = y / half
+      const mass = density[i]
+      const edge = mass - density[Math.max(0, y - Math.round(9 * k)) * w + ((x + Math.round(6 * k)) % w)]
+      const optical = saturate((mass - look.cover) * 4.4)
+      const alpha =
+        optical * optical * (3 - 2 * optical) * (clear ? 0.95 : dusk ? 0.78 : 0.86) * saturate((1 - z) * 10)
+      const dx = x / k - sunX,
+        dy = y / k - sunY
+      const radius = Math.hypot(dx, dy)
+      const shine = look.glow * (Math.exp(-radius / 210) + 1.4 * Math.exp(-radius / 37))
+      const light = saturate(0.8 + edge * 1.4 - (mass - look.cover) * 0.96)
+      for (let c = 0; c < 3; c++) {
+        const shade = clear ? [135, 163, 194][c] : dusk ? [78, 65, 96][c] : look.cloud[c] * 0.76
+        const bright = dusk ? [255, 181, 124][c] : look.cloud[c]
+        const cloud = shade + (bright - shade) * light
+        const halo = shine * (dusk ? [1, 0.62, 0.28][c] : [1, 0.96, 0.82][c])
+        pixels.data[j + c] = pixels.data[j + c] * (1 - alpha) + cloud * alpha + halo * (1 - alpha * 0.46)
+      }
       if (weather === 'night' && random() > 0.9992 && alpha < 0.12)
         pixels.data.fill(165 + Math.floor(random() * 85), j, j + 3)
     }
-  }
   ctx.putImageData(pixels, 0, 0)
-  if (look.glow > 0) {
-    const disc = ctx.createRadialGradient(sunX * k, sunY * k, 4 * k, sunX * k, sunY * k, (weather === 'sunset' ? 78 : 48) * k)
-    disc.addColorStop(0, weather === 'sunset' ? 'rgba(255,244,214,.96)' : 'rgba(255,253,245,.92)')
-    disc.addColorStop(0.28, weather === 'sunset' ? 'rgba(255,176,96,.55)' : 'rgba(255,242,210,.38)')
-    disc.addColorStop(1, 'rgba(255,160,90,0)')
-    ctx.fillStyle = disc
+  if (look.glow) {
+    const glow = ctx.createRadialGradient(sunX * k, sunY * k, 0, sunX * k, sunY * k, 64 * k)
+    glow.addColorStop(0, '#fffff6')
+    glow.addColorStop(0.14, '#ffffed')
+    glow.addColorStop(0.17, '#ffda8baa')
+    glow.addColorStop(1, '#ff934300')
+    ctx.fillStyle = glow
     ctx.fillRect(0, 0, w, half)
   }
   const haze = '#' + new T.Color(look.fog).getHexString()
+  // 원경 산의 능선과 계곡에 다른 색을 주고 아래로 갈수록 대기색으로 녹인다.
+  const top = Math.floor(332 * k),
+    band = ctx.getImageData(0, top, w, half - top + 1)
   for (const [layer, color] of look.hills.entries()) {
-    const base = (428 + layer * 22) * k
-    const fade = ctx.createLinearGradient(0, base - 44 * k, 0, 516 * k)
-    fade.addColorStop(0, color)
-    fade.addColorStop(0.78, color)
-    fade.addColorStop(1, haze)
-    ctx.fillStyle = fade
-    ctx.beginPath()
-    ctx.moveTo(0, h)
-    for (let i = 0; i <= w; i++) {
-      let y = base
-      octaves.forEach((n, j) => {
-        y += (n(i / w, layer * 0.21 + 0.03) - 0.5) * 122 * k * 0.5 ** j
-      })
-      // 가까운 산은 나무 윤곽이 보이게
-      ctx.lineTo(i, y - (layer > 1 ? random() * 3.2 * k : 0))
+    const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
+    const air = [1, 3, 5].map((i) => parseInt(haze.slice(i, i + 2), 16))
+    const ridge = new Float32Array(w)
+    for (let x = 0; x < w; x++) {
+      let y = 440 + layer * 19,
+        amp = 100
+      const u = x / w
+      for (const n of octaves) {
+        y += (n(u, 0.14 * layer + 0.07) - 0.5) * amp
+        amp *= 0.51
+      }
+      ridge[x] = y - random() * (layer * 1.3)
     }
-    ctx.lineTo(w, h)
-    ctx.fill()
+    for (let x = 0; x < w; x++) {
+      const slope = ((ridge[(x + 12) % w] - ridge[(w + x - 12) % w]) * k) / 24
+      const base = ridge[x]
+      for (let y = Math.max(top, Math.floor(base * k)); y <= half; y++) {
+        const height = y / k - base,
+          u = x / w,
+          v = 0.1 * layer + y / k / 1600
+        const valley = octaves[2](u + height * 0.00021, v) - 0.5
+        const rocks = octaves[4](1 + u + valley * 0.008, v * 2) - 0.5
+        const scatter = saturate(height / 130) * 0.57
+        const shade =
+          (slope * 0.14 + valley * 0.21 + rocks * 0.13 + (random() - 0.5) * 0.086) * (weather === 'fog' ? 0 : 1)
+        const halo = dusk ? Math.exp(-Math.abs(x / k - sunX) / 180) * (1 - layer * 0.19) : 0
+        for (let c = 0; c < 3; c++) {
+          band.data[((y - top) * w + x) * 4 + c] =
+            rgb[c] * (1 + shade) * (1 - scatter) + air[c] * scatter + halo * [102, 47, 14][c]
+        }
+      }
+    }
   }
+  ctx.putImageData(band, 0, top)
   if (weather === 'night' || weather === 'sunset') {
     for (let i = 0; i < 420; i++) {
       ctx.fillStyle =
@@ -172,8 +204,8 @@ export function panorama(weather: Weather, mobile: boolean) {
   texture.colorSpace = T.SRGBColorSpace
   texture.wrapS = T.RepeatWrapping
   const sky = new T.Mesh(
-    new T.CylinderGeometry(400, 400, 628, 96, 1, true),
-    new T.MeshBasicMaterial({ map: texture, side: T.BackSide, fog: false, depthWrite: false }),
+    new T.CylinderGeometry(218, 218, 342.44, 128, 1, true),
+    new T.MeshBasicMaterial({ map: texture, side: T.BackSide, toneMapped: false, fog: false, depthWrite: false }),
   )
   sky.renderOrder = -1
   return sky

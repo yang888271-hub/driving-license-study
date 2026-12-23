@@ -41,3 +41,14 @@ it('28fps 미만 두 초마다 한 단계씩 화질을 낮춘다', () => {
   }
   expect(levels).toEqual([1, 2, 3, 3])
 })
+
+it('긴 초기 로딩과 일시정지 시간은 화질 판단에서 제외한다', () => {
+  const check = quality()
+  check(1)
+  expect(check(4001)).toBeUndefined()
+  for (let i = 1; i < 100; i++) check(4001 + i * 20)
+  expect(check(6001)).toEqual({ fps: 50.5, level: 0 })
+  expect(check(11001)).toBeUndefined()
+  for (let i = 1; i < 40; i++) check(11001 + i * 50)
+  expect(check(13001)?.level).toBe(1)
+})

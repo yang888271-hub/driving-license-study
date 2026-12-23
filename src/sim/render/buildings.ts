@@ -6,7 +6,7 @@ import { painted } from './materials'
 type Style = 'glass' | 'brick' | 'tile' | 'apartment'
 const STYLES: Style[] = ['glass', 'brick', 'tile', 'apartment']
 const TILE = 12.8 // 무늬 한 장이 덮는 크기(m). 4층 × 4칸
-const wall = { glass: '#8d9aa3', brick: '#94664f', tile: '#c9c4b8', apartment: '#dcdad2' }
+const wall = { glass: '#677a88', brick: '#805f51', tile: '#b2b2ab', apartment: '#d1cfc4' }
 
 function facade(style: Style, lit: boolean) {
   const random = randomSource(STYLES.indexOf(style) * 37 + 5)
@@ -17,7 +17,7 @@ function facade(style: Style, lit: boolean) {
       if (style === 'brick')
         for (let y = 0; y < 512; y += 5)
           for (let x = (y % 10) * 1.3 - 13; x < 512; x += 13) {
-            ctx.fillStyle = `rgb(${134 + random() * 26} ${84 + random() * 20} ${62 + random() * 16})`
+            ctx.fillStyle = `rgb(${110 + random() * 24} ${77 + random() * 20} ${62 + random() * 16})`
             ctx.fillRect(x, y, 12, 4)
           }
       else
@@ -46,14 +46,25 @@ function facade(style: Style, lit: boolean) {
           if (!on) continue
           ctx.fillStyle = ['#ffd58c', '#ffe9c0', '#dfeaff'][Math.floor(random() * 3)]
           ctx.globalAlpha = 0.55 + random() * 0.45
+          ctx.shadowColor = ctx.fillStyle
+          ctx.shadowBlur = 18
           ctx.fillRect(x + wx, y + wy, ww, wh)
+          ctx.shadowBlur = 0
+          ctx.fillStyle = '#0f1724b8'
+          ctx.fillRect(x + wx + ww / 2 - 2, y + wy, 4, wh)
+          ctx.fillRect(x + wx, y + wy + wh * 0.25, ww, 2)
+          ctx.fillStyle = '#37281966'
+          ctx.fillRect(x + wx, y + wy, ww * random() * 0.48, wh)
+          ctx.fillRect(x + wx, y + wy + wh * 0.78, ww, wh * 0.22)
           ctx.globalAlpha = 1
           continue
         }
         if (style !== 'glass') {
+          ctx.fillStyle = '#131e2980'
+          ctx.fillRect(x + wx - 3, y + wy - 4, ww + 7, wh + 12)
           ctx.fillStyle = '#0000002e'
           ctx.fillRect(x + wx - 3, y + wy - 3, ww + 6, wh + 9)
-          ctx.fillStyle = '#e9eae8'
+          ctx.fillStyle = '#919899'
           ctx.fillRect(x + wx - 2, y + wy - 2, ww + 4, wh + 4)
         }
         const glass = ctx.createLinearGradient(x, y + wy, x + ww * 0.6, y + wy + wh)
@@ -67,7 +78,21 @@ function facade(style: Style, lit: boolean) {
           ctx.fillStyle = `rgba(${212 + random() * 30},${206 + random() * 26},192,.62)`
           ctx.fillRect(x + wx, y + wy, ww, wh * (0.2 + random() * 0.5))
         }
-        ctx.fillStyle = style === 'glass' ? '#5d6a74' : '#d3d5d4'
+        // 창 안쪽의 깊이와 창틀이 만드는 그림자
+        const recess = ctx.createLinearGradient(0, y + wy, 0, y + wy + wh)
+        recess.addColorStop(0, '#07121bca')
+        recess.addColorStop(0.14, '#14283822')
+        recess.addColorStop(0.95, '#10182100')
+        recess.addColorStop(1, '#0b17245c')
+        ctx.fillStyle = recess
+        ctx.fillRect(x + wx, y + wy, ww, wh)
+        ctx.fillStyle = '#040d1988'
+        ctx.fillRect(x + wx, y + wy, 4, wh)
+        ctx.fillStyle = '#ffffef4f'
+        ctx.fillRect(x + wx, y + wy + wh, ww, 2)
+        ctx.fillStyle = '#0c14185e'
+        ctx.fillRect(x + wx, y + wy + wh + 3, ww + 2, 4)
+        ctx.fillStyle = style === 'glass' ? '#4b5963' : '#919999'
         ctx.fillRect(x + wx + ww / 2 - 2, y + wy, 3, wh)
         if (style === 'apartment') {
           ctx.fillStyle = '#b9bcbb'
@@ -80,6 +105,8 @@ function facade(style: Style, lit: boolean) {
           ctx.fillRect(x + wx + 47, y + wy + wh + 3, 32, 22)
           ctx.fillStyle = '#dcdedd'
           ctx.fillRect(x + wx + 45, y + wy + wh, 30, 21)
+          ctx.fillStyle = '#4f5961'
+          for (let n = 0; n < 6; n++) ctx.fillRect(x + wx + 65, y + wy + wh + 4 + n * 2, 7, 0.9)
           ctx.fillStyle = '#7d8486'
           ctx.beginPath()
           ctx.arc(x + wx + 57, y + wy + wh + 10, 8, 0, 7)
@@ -119,11 +146,10 @@ function shopFront(lit: boolean) {
       g.addColorStop(1, lit ? '#6b5636' : '#2b3740')
       ctx.fillStyle = g
       ctx.fillRect(x + 8, 86, 240, 164)
-      if (!lit)
-        for (let j = 0; j < 9; j++) {
-          ctx.fillStyle = `hsla(${random() * 360} 35% 60% / .5)`
-          ctx.fillRect(x + 14 + random() * 210, 150 + random() * 60, 12 + random() * 26, 20 + random() * 30)
-        }
+      for (let j = 0; j < 9; j++) {
+        ctx.fillStyle = lit ? '#30202166' : `hsla(${random() * 360} 35% 60% / .5)`
+        ctx.fillRect(x + 14 + random() * 210, 150 + random() * 60, 12 + random() * 26, 20 + random() * 30)
+      }
       ctx.fillStyle = lit ? '#1a1712' : '#cfd4d6'
       for (const px of [6, 86, 166, 246]) ctx.fillRect(x + px, 84, 5, 168)
     })
@@ -171,17 +197,42 @@ export function buildings(world: T.Scene, weather: Weather, mobile: boolean, chu
       const A = at(p, a[0], a[1], base),
         B = at(p, c[0], c[1], base)
       const n = new T.Vector3(B[0] - A[0], 0, B[2] - A[2]).normalize().cross(new T.Vector3(0, 1, 0))
-      face(b, [A, B, [B[0], h, B[2]], [A[0], h, A[2]]], n.toArray(), [[u0, 0], [u1, 0], [u1, v1], [u0, v1]])
+      face(b, [A, B, [B[0], h, B[2]], [A[0], h, A[2]]], n.toArray(), [
+        [u0, 0],
+        [u1, 0],
+        [u1, v1],
+        [u0, v1],
+      ])
     }
     const lid = (f: number, r: number, ww: number, ll: number, y: number, y0: number) => {
       const q = offset(p, f, r)
-      const c = [[-ll / 2, -ww / 2], [ll / 2, -ww / 2], [ll / 2, ww / 2], [-ll / 2, ww / 2]].map(([a, d]) => at(q, a, d, y))
-      face(roof, [c[3], c[2], c[1], c[0]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]])
+      const c = [
+        [-ll / 2, -ww / 2],
+        [ll / 2, -ww / 2],
+        [ll / 2, ww / 2],
+        [-ll / 2, ww / 2],
+      ].map(([a, d]) => at(q, a, d, y))
+      face(
+        roof,
+        [c[3], c[2], c[1], c[0]],
+        [0, 1, 0],
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+      )
       for (let i = 0; i < 4; i++) {
         const A = c[(i + 1) % 4],
           B = c[i]
         const n = new T.Vector3(B[0] - A[0], 0, B[2] - A[2]).normalize().cross(new T.Vector3(0, 1, 0))
-        face(roof, [[A[0], y0, A[2]], [B[0], y0, B[2]], B, A], n.toArray(), [[0, 0], [1, 0], [1, 1], [0, 1]])
+        face(roof, [[A[0], y0, A[2]], [B[0], y0, B[2]], B, A], n.toArray(), [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ])
       }
     }
     lid(0, 0, w + 0.3, l + 0.3, h + 0.5, h)
@@ -214,7 +265,8 @@ export function buildings(world: T.Scene, weather: Weather, mobile: boolean, chu
     for (const [key, b] of bins) {
       const name = key.split('|')[0]
       if (!mats.has(name)) {
-        if (name === 'roof') mats.set(name, new T.MeshLambertMaterial({ color: weather === 'snow' ? 0xf4f7fa : 0x9a9c9b }))
+        if (name === 'roof')
+          mats.set(name, new T.MeshLambertMaterial({ color: weather === 'snow' ? 0xf4f7fa : 0x9a9c9b }))
         else {
           const map = name === 'shop' ? shopFront(false) : facade(name as Style, false)
           const glow = lit ? (name === 'shop' ? shopFront(true) : facade(name as Style, true)) : null
@@ -230,7 +282,38 @@ export function buildings(world: T.Scene, weather: Weather, mobile: boolean, chu
           made.push(map)
           if (glow) made.push(glow)
         }
-        made.push(mats.get(name)!)
+        const mat = mats.get(name)!
+        if (name !== 'roof') {
+          // 시점에 따라 달라지는 하늘과 맞은편 건물의 반사를 창 영역에만 더한다.
+          mat.onBeforeCompile = (shader) => {
+            shader.vertexShader = shader.vertexShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 facadePos;')
+              .replace(
+                '#include <project_vertex>',
+                '#include <project_vertex>\nfacadePos=(modelMatrix*vec4(transformed,1.)).xyz;',
+              )
+            shader.fragmentShader = shader.fragmentShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 facadePos;')
+              .replace(
+                '#include <opaque_fragment>',
+                `
+                vec3 ray=normalize(facadePos-cameraPosition);
+                float edge=1.-abs(dot(normal,normalize(vViewPosition)));
+                float pane=smoothstep(.004,.031,diffuseColor.b-diffuseColor.r);
+                vec3 ref=reflect(ray,inverseTransformDirection(normal,viewMatrix));
+                float skyline=floor(atan(ref.x,ref.z)*12.);
+                float roof=.19+.27*fract(sin(skyline*42.7)*293.7);
+                float visibleSky=smoothstep(roof-.016,roof+.02,ref.y+facadePos.y*.013);
+                vec3 skyTone= ${night ? 'vec3(.013,.023,.04)' : dusk ? 'vec3(1.0,.51,.24)' : 'vec3(.44,.67,.91)'};
+                float glassLight=(.048+.42*pow(edge,3.))*(.32+.68*visibleSky);
+                outgoingLight+=pane*skyTone*glassLight;
+                outgoingLight*=mix(.54,1.,smoothstep(.0,6.5,facadePos.y));
+                #include <opaque_fragment>`,
+              )
+          }
+          mat.customProgramCacheKey = () => 'facade-' + weather
+        }
+        made.push(mat)
       }
       const geo = new T.BufferGeometry()
       geo.setAttribute('position', new T.Float32BufferAttribute(b.p, 3))
