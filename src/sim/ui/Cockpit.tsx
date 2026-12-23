@@ -3,11 +3,15 @@ import {
   ArrowBigLeft,
   ArrowBigRight,
   BatteryWarning,
+  CircleAlert,
   CircleParking,
   DoorOpen,
+  Fuel,
   Lightbulb,
   Settings2,
+  Snowflake,
   Sun,
+  Thermometer,
   TriangleAlert,
   UserRoundX,
   Wind,
@@ -24,9 +28,13 @@ const LAMPS = [
   ['low', '하향등', Lightbulb],
   ['high', '상향등', Sun],
   ['wiper', '와이퍼', Wind],
+  ['fuel', '연료 부족', Fuel],
+  ['heat', '엔진 온도', Thermometer],
+  ['tire', '타이어 공기압', CircleAlert],
+  ['ice', '노면 결빙 주의', Snowflake],
 ] as const
 /** 바늘 계기. 왼쪽 아래(-120°)에서 오른쪽 아래(120°)까지 돈다. */
-function Dial({ max, step, red, unit, name }: { max: number; step: number; red?: number; unit: string; name: string }) {
+function Dial({ max, step, red, unit, name, small }: { max: number; step: number; red?: number; unit: string; name: string; small: [string, string, string] }) {
   const at = (v: number, r: number) => {
     const t = ((-120 + (240 * v) / max) * Math.PI) / 180
     return [60 + r * Math.sin(t), 60 - r * Math.cos(t)]
@@ -52,9 +60,18 @@ function Dial({ max, step, red, unit, name }: { max: number; step: number; red?:
           </g>
         )
       })}
-      <text x="60" y="86" fill="#93a0ab" fontSize="8.5" textAnchor="middle">
+      <text x="60" y="81" fill="#93a0ab" fontSize="8.5" textAnchor="middle">
         {unit}
       </text>
+      {/* 연료(E~F)와 냉각수 온도(C~H) */}
+      <path d="M44 98 H76" stroke="#5d6871" strokeWidth="2.5" />
+      <path d={small[0] === 'fuel' ? 'M44 98 H48' : 'M71 98 H76'} stroke="#ff5b4d" strokeWidth="2.5" />
+      <path data-field={small[0]} d="M44 93 V103" stroke="#fff" strokeWidth="2.6" />
+      {[38, 82].map((x, i) => (
+        <text key={x} x={x} y="101.5" fill="#dfe6ec" fontSize="9" textAnchor="middle">
+          {small[i + 1]}
+        </text>
+      ))}
       <g data-field={name} className="needle">
         <path d="M58.6 68 L59.4 13 H60.6 L61.4 68Z" fill="#ff6a3d" />
       </g>
@@ -83,7 +100,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
   return (
     <>
       <div className="dash">
-        <Dial max={6} step={1} red={4} unit="×1000" name="rpmNeedle" />
+        <Dial max={6} step={1} red={4} unit="×1000" name="rpmNeedle" small={['fuel', 'E', 'F']} />
         <div className="cluster">
           <div className="readings">
             <strong data-field="gear" />
@@ -101,7 +118,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
             <span data-field="grade" />　<span data-field="steer" />　<span data-field="checks" />
           </div>
         </div>
-        <Dial max={140} step={20} unit="km/h" name="speedNeedle" />
+        <Dial max={140} step={20} unit="km/h" name="speedNeedle" small={['heat', 'C', 'H']} />
       </div>
       <div className="wheel" data-input="wheel" aria-label="핸들">
         <svg viewBox="0 0 200 200" data-field="wheel">

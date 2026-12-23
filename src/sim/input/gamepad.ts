@@ -24,6 +24,17 @@ export function loadPad(): Pad | null {
     return null
   }
 }
+/** 진동 기능이 있는 게임패드를 떨게 한다. 휠의 힘 되먹임은 브라우저가 지원하지 않는다. */
+export function rumble(strong: number, weak: number, ms = 120) {
+  for (const pad of navigator.getGamepads?.() ?? [])
+    void pad?.vibrationActuator
+      ?.playEffect('dual-rumble', {
+        duration: ms,
+        strongMagnitude: Math.min(1, strong),
+        weakMagnitude: Math.min(1, weak),
+      })
+      .catch(() => {})
+}
 export function readPad(pad: Pad | null, c: ControlState, manual: boolean) {
   if (!pad || !navigator.getGamepads) return
   const connected = Array.from(navigator.getGamepads()).find((p) => p?.id === pad.id)

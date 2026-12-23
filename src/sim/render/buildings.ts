@@ -214,7 +214,7 @@ export function buildings(world: T.Scene, weather: Weather, mobile: boolean) {
     for (const [key, b] of bins) {
       const name = key.split('|')[0]
       if (!mats.has(name)) {
-        if (name === 'roof') mats.set(name, new T.MeshLambertMaterial({ color: 0x9a9c9b }))
+        if (name === 'roof') mats.set(name, new T.MeshLambertMaterial({ color: weather === 'snow' ? 0xf4f7fa : 0x9a9c9b }))
         else {
           const map = name === 'shop' ? shopFront(false) : facade(name as Style, false)
           const glow = night ? (name === 'shop' ? shopFront(true) : facade(name as Style, true)) : null

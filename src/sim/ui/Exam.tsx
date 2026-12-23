@@ -1,7 +1,16 @@
 import { LICENSE } from '../../lib/exam'
 import type { Session } from '../session'
 
-export const WEATHER = { clear: '맑은 낮', rain: '비', night: '밤' }
+export const WEATHER = { clear: '맑은 낮', rain: '비', snow: '눈', fog: '안개', night: '밤' }
+export const EXTRAS = [
+  ['wind', '옆바람', '차가 옆으로 밀려요. 핸들을 조금씩 바로잡으세요.'],
+  ['load', '짐 가득', '늦게 출발하고 정지거리가 길어져요.'],
+  ['flat', '타이어 공기압 부족', '차가 오른쪽으로 쏠리고 접지력이 줄어요.'],
+  ['dash', '갑자기 나오는 보행자', '길가에 세운 차 뒤에서 아이가 뛰어나올 수 있어요. 도로주행에만 적용돼요.'],
+] as const
+/** 날씨와 켜 둔 조건을 한 줄로 */
+export const conditions = (cfg: Session['cfg']) =>
+  [WEATHER[cfg.weather ?? 'clear'], ...EXTRAS.filter(([k]) => cfg[k] && k !== 'dash').map(([, name]) => name)].join(' · ')
 /** 응시번호와 차량은 주행마다 정해지는 가상의 값이다. */
 export function ticket(cfg: Session['cfg']) {
   return { number: String(1000 + (cfg.seed % 9000)), car: (cfg.seed % 12) + 1 + '호차' }
@@ -13,7 +22,7 @@ export function Boarding({ session: { cfg, track }, board }: { session: Session;
     ['종별', LICENSE[cfg.license].label],
     ['차량', car],
     ['코스', track.route ? track.route.name + ' 노선' : '장내 1코스'],
-    ['날씨', WEATHER[cfg.weather ?? 'clear']],
+    ['날씨', conditions(cfg)],
   ]
   return (
     <article className="boarding">

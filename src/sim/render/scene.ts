@@ -10,6 +10,8 @@ import { hill, type Vehicle, type ControlState } from '../core/vehicle'
 const LIGHT = {
   clear: { sun: 3.5, sky: 1.75, tint: 0xfff0d8, top: 0xdcebfa, low: 0x8e8d72, fog: 0.0042, exposure: 0.92 },
   rain: { sun: 0.5, sky: 2.5, tint: 0xdfe6ec, top: 0xc8d2da, low: 0x80827a, fog: 0.0095, exposure: 0.86 },
+  snow: { sun: 0.7, sky: 2.3, tint: 0xe8eef5, top: 0xdfe6ee, low: 0xb9bfc6, fog: 0.0105, exposure: 0.8 },
+  fog: { sun: 0.35, sky: 2.5, tint: 0xeef1f3, top: 0xd5dbdf, low: 0x8c8f88, fog: 0.025, exposure: 0.86 },
   night: { sun: 0.16, sky: 0.3, tint: 0x9db4e0, top: 0x5f76a3, low: 0x2b2a2a, fog: 0.0075, exposure: 1.05 },
 }
 // 물리 좌표 +x는 전방(-Z), +y는 오른쪽(+X).
@@ -29,7 +31,7 @@ export function scene(
   renderer.info.autoReset = false
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = look.exposure
-  renderer.shadowMap.enabled = weather !== 'night'
+  renderer.shadowMap.enabled = weather !== 'night' && weather !== 'fog'
   renderer.shadowMap.type = T.PCFShadowMap
   // 거울과 앞유리가 같은 그림자를 쓰므로 한 프레임에 한 번만 만든다.
   renderer.shadowMap.autoUpdate = false
@@ -73,6 +75,8 @@ export function scene(
   if (beam) world.add(beam, beam.target)
   const rain = weather === 'rain' ? rainfall(mobile ? 700 : 1500) : null
   if (rain) world.add(rain)
+  const flakes = weather === 'snow' ? snowfall(mobile ? 1100 : 2600) : null
+  if (flakes) world.add(flakes)
   const rear = mirrors(renderer, world, canvas, mobile, layout.kit, sedan)
   const inside = cabin(sedan, options0.examiner, rear.glass)
   world.add(inside.root)
@@ -188,6 +192,8 @@ export function scene(
       if (beam) {
         const on = c.headlight !== 'off' && a.rpm,
           far = c.headlight === 'high'
+        // 안개에서 상향등을 켜면 빛이 되비쳐 앞이 더 안 보인다.
+        if (weather === 'fog') (world.fog as T.FogExp2).density = look.fog * (on && far ? 1.5 : on ? 0.92 : 1)
         beam.intensity = on ? (far ? 700 : 300) : 0
         beam.distance = far ? 130 : 62
         const nose = a.base + 1.05
@@ -198,6 +204,10 @@ export function scene(
       if (rain) {
         rain.position.set(camera.position.x, camera.position.y - ((clock * 11) % 12), camera.position.z)
         rain.rotation.set(Math.min(0.9, a.v / 13), -a.yaw, 0, 'YXZ')
+      }
+      if (flakes) {
+        flakes.position.set(camera.position.x, camera.position.y - ((clock * 1.5) % 12), camera.position.z)
+        flakes.rotation.set(Math.min(1.2, a.v / 5), -a.yaw, Math.sin(clock * 0.4) * 0.12, 'YXZ')
       }
       inside.root.visible = false
       if (tier < 3 || frame++ % 2 === 0) rear.draw(a, floor, options.left, options.right)
@@ -218,7 +228,7 @@ export function scene(
       observer.disconnect()
       world.traverse((child) => {
         if (child instanceof T.InstancedMesh) child.dispose()
-        if (child instanceof T.Mesh || child instanceof T.LineSegments) child.geometry.dispose()
+        if (child instanceof T.Mesh || child instanceof T.LineSegments || child instanceof T.Points) child.geometry.dispose()
       })
       sky.material.map?.dispose()
       sky.material.dispose()
@@ -250,4 +260,35 @@ function rainfall(count: number) {
   )
   lines.frustumCulled = false
   return lines
+}
+/** 느리게 흩날리는 눈 */
+function snowfall(count: number) {
+  const random = randomSource(8),
+    p: number[] = []
+  for (let i = 0; i < count; i++) {
+    const angle = random() * 6.283,
+      r = 1.8 + Math.sqrt(random()) * 17,
+      y = random() * 12
+    for (const lift of [0, 12]) p.push(Math.cos(angle) * r, y + lift - 6, Math.sin(angle) * r)
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  const points = new T.Points(
+    geo,
+    new T.PointsMaterial({ color: 0xffffff, size: 0.055, transparent: true, opacity: 0.85, depthWrite: false, alphaMap: flake() }),
+  )
+  points.frustumCulled = false
+  return points
+}
+function flake() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 32
+  const ctx = canvas.getContext('2d')!,
+    g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15)
+  g.addColorStop(0, '#fff')
+  g.addColorStop(0.5, '#aaa')
+  g.addColorStop(1, '#000')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 32, 32)
+  return new T.CanvasTexture(canvas)
 }

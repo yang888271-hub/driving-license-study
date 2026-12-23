@@ -6,11 +6,11 @@ import { models } from './models'
 const PAINT = [0xe8eaec, 0x2d3238, 0x9aa3ab, 0x1f3f6b, 0xf2f2ee, 0x7a1f22, 0xb9bfc4, 0x4a5a4c]
 const CLOTHES = [0x2f4b6e, 0xb8463a, 0x3d3f45, 0x6a7f55, 0xd0a23f, 0x7b5a86, 0xe6e4de, 0x37636b]
 export type Extra = { look: Look; at: Point; color: number; ground?: number }
-export type Person = { at: Point; tone: number; walk?: boolean; sit?: boolean }
+export type Person = { at: Point; tone: number; walk?: boolean; sit?: boolean; scale?: number }
 
-export function trafficView(world: T.Scene, track: Track, weather: Weather) {
+export function trafficView(world: T.Scene, track: Track, weather: Weather, mobile: boolean) {
   const kit = models()
-  const fleets = new Map<Look, { mesh: T.InstancedMesh; n: number }>()
+  const fleets = new Map<Look, { mesh: T.InstancedMesh; n: number; close: number }>()
   const cloth = new T.MeshLambertMaterial(),
     limb = new T.CapsuleGeometry(0.5, 1, 3, 8),
     ball = new T.SphereGeometry(0.5, 12, 10)
@@ -26,10 +26,9 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather) {
   function fleet(look: Look) {
     if (!fleets.has(look)) {
       const mesh = new T.InstancedMesh(kit.get(look).geo, kit.skin, 14)
-      mesh.frustumCulled = false
-      mesh.castShadow = mesh.receiveShadow = true
+      mesh.receiveShadow = true
       world.add(mesh)
-      fleets.set(look, { mesh, n: 0 })
+      fleets.set(look, { mesh, n: 0, close: Infinity })
     }
     return fleets.get(look)!
   }
@@ -39,7 +38,8 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather) {
     color = new T.Color()
   let nLimb = 0,
     nHead = 0,
-    nGlow = 0
+    nGlow = 0,
+    eye = { x: 0, y: 0 }
   function pose(p: Point, h: number) {
     root.position.set(p.y, h, -p.x)
     root.rotation.y = -p.yaw
@@ -55,7 +55,9 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather) {
   }
   function car(look: Look, p: Point, tint: number, h = 0) {
     const f = fleet(look)
-    if (f.n >= 14) return
+    const away = Math.hypot(p.x - eye.x, p.y - eye.y)
+    if (f.n >= 14 || (mobile && away > 260)) return
+    f.close = Math.min(f.close, away)
     pose(p, h)
     f.mesh.setMatrixAt(f.n, root.matrix)
     f.mesh.setColorAt(f.n++, color.set(tint))
@@ -70,7 +72,7 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather) {
       top = CLOTHES[tone % 8],
       legs = [0x23272f, 0x39424f, 0x5b5145][tone % 3],
       swing = p.walk ? Math.sin(t * 7 + tone) * 0.5 : 0,
-      size = 0.94 + (tone % 5) * 0.03
+      size = p.scale ?? 0.94 + (tone % 5) * 0.03
     const y = (v: number) => (v - (p.sit ? 0.36 : 0)) * size
     for (const side of [-1, 1]) {
       const a = swing * side
@@ -86,15 +88,22 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather) {
   }
   return {
     kit,
-    draw(actors: Actor[], t: number, extras: Extra[] = [], crowd: Person[] = []) {
+    draw(actors: Actor[], t: number, from: { x: number; y: number }, extras: Extra[] = [], crowd: Person[] = []) {
+      eye = from
       nLimb = nHead = nGlow = 0
-      for (const f of fleets.values()) f.n = 0
+      for (const f of fleets.values()) {
+        f.n = 0
+        f.close = Infinity
+      }
       for (const e of extras) car(e.look, e.at, e.color, e.ground)
       for (const p of crowd) person(p, t)
       for (const [i, a] of actors.entries()) {
         const p = track.at(a.s, a.d)
         if (a.kind === 'person') {
-          person({ at: { ...p, yaw: p.yaw + Math.PI / 2 }, tone: a.tone ?? i, walk: true }, t)
+          const side = a.dash ? -1 : 1
+          person({ at: { ...p, yaw: p.yaw + (side * Math.PI) / 2 }, tone: a.tone ?? i, walk: true, scale: a.dash ? 0.76 : undefined }, a.dash ? t * 1.7 : t)
+          // 아이보다 먼저 굴러 나온 공
+          if (a.dash) place(heads, nHead++, 0, 0.13 + Math.abs(Math.sin(t * 6)) * 0.12, -1.7, 0.25, 0.25, 0.25, 0xf2c230)
           continue
         }
         if (a.v < 0 || (!a.v && a.d < 0)) p.yaw += Math.PI
@@ -130,6 +139,11 @@ export function trafficView(world: T.Scene, track: Track, weather: Weather) {
         m.visible = n > 0
         m.instanceMatrix.needsUpdate = true
         if (m.instanceColor) m.instanceColor.needsUpdate = true
+      }
+      // 화면과 거울 밖의 차, 그림자가 닿지 않는 먼 차는 그리지 않는다.
+      for (const { mesh, n, close } of fleets.values()) {
+        if (n) mesh.computeBoundingSphere()
+        mesh.castShadow = close < 75
       }
     },
     dispose() {

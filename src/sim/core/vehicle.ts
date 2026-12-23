@@ -53,6 +53,8 @@ export function vehicle(license: License, x = 0) {
     rpm: 0,
     stalled: false,
     slip: false,
+    fuel: 0.6,
+    heat: 0.5,
     base: license === '2a' ? 2.6 : 2.64,
   }
 }
@@ -69,12 +71,13 @@ export function shift(c: ControlState, gear: Gear) {
   return true
 }
 
-// 타이어가 버티는 한계(m/s²). 마른 길은 페달이 내는 힘보다 크고, 젖은 길은 절반쯤이다.
-export const GRIP = { clear: 10, night: 10, rain: 4.8 }
+/** 길과 차의 상태: 접지 한계(m/s²), 옆바람(m/s, +는 오른쪽으로), 빈 차 대비 무게, 바람 빠진 오른쪽 타이어 */
+export type Condition = { grip: number; wind: number; mass: number; flat: boolean }
+export const DRY: Condition = { grip: 10, wind: 0, mass: 1, flat: false }
 /** 지금 속도에서 끝까지 밟았을 때의 정지거리. 알아차리고 밟기까지 1초를 더한다. */
-export const stopping = (v: number, grip = GRIP.clear) => v + (v * v) / (2 * Math.min(7, grip))
+export const stopping = (v: number, { grip, mass } = DRY) => v + (v * v) / (2 * Math.min(7 / mass, grip))
 
-export function step(a: Vehicle, c: ControlState, height: Height, grip = GRIP.clear) {
+export function step(a: Vehicle, c: ControlState, height: Height, { grip, wind, mass, flat } = DRY) {
   const manual = a.license === '1m'
   const cos = Math.cos(a.yaw),
     sin = Math.sin(a.yaw)
@@ -88,8 +91,14 @@ export function step(a: Vehicle, c: ControlState, height: Height, grip = GRIP.cl
     a.stalled = false
   }
 
+  if (a.rpm && a.fuel <= 0) {
+    a.rpm = 0
+    a.stalled = true
+  }
   let drive = 0
   if (a.rpm) {
+    a.fuel -= a.rpm * dt * 2e-8
+    a.heat += (0.5 + Math.max(0, a.rpm - 3800) * 0.0004 - a.heat) * (dt / 40)
     let target = 800 + 4000 * c.throttle
     if (manual && c.gear !== 'N') {
       // 마찰 구간에서는 전달 토크를 제한하고, 완전히 붙으면 바퀴와 회전수를 맞춘다.
@@ -118,9 +127,12 @@ export function step(a: Vehicle, c: ControlState, height: Height, grip = GRIP.cl
       drive = 0
     }
   }
+  // 짐이 무거우면 힘이 모자라고, 미끄러운 길에서는 바퀴가 헛돈다.
+  const spin = Math.abs(drive) / mass > grip
+  drive = Math.max(-grip, Math.min(grip, drive / mass))
   const free = a.v + (drive - 9.81 * Math.sin(a.pitch) - 0.003 * a.v * Math.abs(a.v)) * dt
   const held = c.parkingBrake || (!manual && c.selector === 'P')
-  const braking = held ? 10 : 8 * c.brake + 0.08
+  const braking = held ? 10 : (8 * c.brake) / mass + (flat ? 0.2 : 0.08)
   const resistance = Math.min(braking, grip) * dt
   a.v = Math.sign(free) * Math.max(0, Math.abs(free) - resistance)
   a.x += a.v * cos * dt
@@ -129,6 +141,8 @@ export function step(a: Vehicle, c: ControlState, height: Height, grip = GRIP.cl
   const turn = (a.v * Math.tan((c.steer * 35 * Math.PI) / 180)) / a.base,
     room = Math.sqrt(Math.max(0, grip ** 2 - Math.min(braking, grip * 0.9) ** 2)),
     most = Math.abs(a.v) > 2 ? Math.max(room, grip * 0.45) / Math.abs(a.v) : Infinity
-  a.slip = Math.abs(a.v) > 2 && (Math.abs(turn) > most || braking > grip)
-  a.yaw += Math.max(-most, Math.min(most, turn)) * dt
+  a.slip = spin || (Math.abs(a.v) > 2 && (Math.abs(turn) > most || braking > grip))
+  // 옆바람은 키가 큰 트럭을 더 밀고, 바람 빠진 타이어 쪽으로 차가 쏠린다.
+  const drift = a.v * (wind * (a.license === '2a' ? 0.0001 : 0.00013) + (flat ? 0.0006 : 0))
+  a.yaw += (Math.max(-most, Math.min(most, turn)) + drift) * dt
 }

@@ -8,7 +8,7 @@ import { Cockpit } from './Cockpit'
 import { Options, defaults, fullscreen } from './Options'
 import { Boarding, Terminal, Verdict } from './Exam'
 import { windshield } from '../render/wet'
-import { readPad, loadPad } from '../input/gamepad'
+import { readPad, rumble, loadPad } from '../input/gamepad'
 import { tiltSensor } from '../input/tilt'
 import { pointers } from '../input/pointer'
 import { tutorial, instruction } from '../core/tutorial'
@@ -121,8 +121,9 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       lamps = host.querySelectorAll<HTMLElement>('[data-lamp]'),
       clock = field('clock'),
       place = field('place'),
-      glass = windshield(host.querySelector('.glass')!),
-      raining = session?.cfg.weather === 'rain',
+      gauges = [field('fuel'), field('heat')],
+      falling = session?.cfg.weather === 'rain' || session?.cfg.weather === 'snow',
+      glass = windshield(host.querySelector('.glass')!, session?.cfg.weather === 'snow'),
       checks = field('checks')
     const left = field('left'),
       right = field('right'),
@@ -137,7 +138,8 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
     seekTo.current = (t) => {
       if (run) run.flags.seek = t
     }
-    let bumped = 0,
+    let shaken = 0,
+      bumped = 0,
       alarmed = false,
       crashed = false
     let frame = 0,
@@ -263,7 +265,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         }
         return
       }
-      if (!replay && !run?.flags.ended) step(a, c, run ? session!.track.height : hill, run?.grip)
+      if (!replay && !run?.flags.ended) step(a, c, run ? session!.track.height : hill, run?.around())
       if (run) {
         run.flags.playing = toggles.current.playing
         run.advance(a, c, keys.checks.head)
@@ -310,12 +312,14 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       last = now
       view!.draw(a, keys.c, config.current, run?.flags)
       const c = keys.c
-      const flags = run?.flags
-      const swings = glass.frame(Math.min(0.1, span), c.wiper, Math.abs(a.v), raining ? mirrors : [])
+      const flags = run?.flags,
+        around = run?.around()
+      const swings = glass.frame(Math.min(0.1, span), c.wiper, Math.abs(a.v), falling ? mirrors : [])
       if (flags?.ended) audioEngine.quiet()
       else
         audioEngine.frame(a, c, now / 1000, {
-          rain: raining,
+          rain: session?.cfg.weather === 'rain',
+          wind: around?.wind ?? 0,
           wiper: swings,
           siren: Math.min(
             ...(flags?.actors ?? []).map((o) => (o.kind === 'ambulance' ? Math.abs(o.s - run!.state.s) : Infinity)),
@@ -327,6 +331,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
           view!.jolt(Math.min(2.4, Math.abs(a.v) * 0.24))
           audioEngine.play('bump')
           navigator.vibrate?.(40)
+          if (!config.current.reduce) rumble(0.9, 0.5, 160)
         }
         if (flags.alarm && !alarmed) {
           audioEngine.play('alarm')
@@ -355,9 +360,10 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       if (flags?.help && !replay && a.v > 2)
         grade.textContent =
           '정지거리 약 ' +
-          Math.round(stopping(a.v, run!.grip)) +
+          Math.round(stopping(a.v, around)) +
           ' m' +
-          (flags.lead < 90 ? ' · 앞차 ' + Math.round(Math.max(0, flags.lead)) + ' m' : '')
+          (flags.lead < 90 ? ' · 앞차 ' + Math.round(Math.max(0, flags.lead)) + ' m' : '') +
+          (Math.abs(around!.wind) > 2 ? ' · 옆바람 ' + (around!.wind > 0 ? '→ ' : '← ') + Math.abs(around!.wind).toFixed(0) + ' m/s' : '')
       const angle = c.steer * (config.current.fast ? 180 : 540)
       steer.textContent = '조향 ' + Math.round(angle) + '°'
       wheel.style.transform = 'rotate(' + angle + 'deg)'
@@ -373,6 +379,21 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         low: c.headlight === 'low',
         high: c.headlight === 'high',
         wiper: c.wiper,
+        fuel: a.fuel < 0.12,
+        heat: a.heat > 0.85,
+        tire: session?.cfg.flat,
+        ice: session?.cfg.weather === 'snow',
+      }
+      gauges.forEach((m, i) => (m.style.transform = 'translateX(' + 32 * Math.min(1, i ? a.heat : a.fuel) + 'px)'))
+      const sliding = a.slip && !flags?.ended
+      host.classList.toggle('abs', sliding && c.brake > 0.1)
+      if (!config.current.reduce && !flags?.ended && now > shaken + 110) {
+        shaken = now
+        // 노면의 잔진동은 약하게, 미끄러질 때는 강하게
+        if (sliding) {
+          rumble(0.55, 0.9)
+          navigator.vibrate?.(35)
+        } else if (Math.abs(a.v) > 3) rumble(0, Math.min(0.16, Math.abs(a.v) * 0.009))
       }
       lamps.forEach((m) => m.classList.toggle('on', !!on[m.dataset.lamp!]))
       left.classList.toggle('lit', c.hazard || c.blinker === 'left')
@@ -487,7 +508,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       <div className="glass">
         <i />
         <i />
-        {session?.cfg.weather === 'rain' && <canvas />}
+        {(session?.cfg.weather === 'rain' || session?.cfg.weather === 'snow') && <canvas />}
       </div>
       {(['left', 'room', 'right'] as const).map((side, i) => (
         <button

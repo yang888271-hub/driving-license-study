@@ -92,7 +92,10 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
 }
 export type Surface = 'asphalt' | 'grass' | 'concrete' | 'paving' | 'paint' | 'plain'
 export function surfaces(weather: Weather) {
-  const wet = weather === 'rain'
+  const wet = weather === 'rain',
+    snow = weather === 'snow'
+  // 눈이 쌓인 면은 원래 색보다 밝게 한다.
+  const white = (r: number, b = r * 1.05) => new T.Color(r, r, b)
   const maps = {
     asphalt: detail('asphalt'),
     grass: detail('grass'),
@@ -121,6 +124,10 @@ export function surfaces(weather: Weather) {
       0.16,
     ),
     plain: new T.MeshLambertMaterial(),
+  }
+  if (snow) {
+    for (const [name, r] of [['asphalt', 3.1], ['concrete', 1.6], ['paving', 2.1], ['paint', 0.95]] as const)
+      (materials[name] as T.MeshStandardMaterial).color.copy(white(r))
   }
   return {
     materials,

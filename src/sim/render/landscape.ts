@@ -44,6 +44,22 @@ const mood = {
     fog: 0x9ba6ad,
     glow: 0,
   },
+  snow: {
+    sky: ['#9ea8b1', '#b3bbc2', '#c5cbd0', '#d2d6d9'],
+    cloud: [214, 219, 224],
+    cover: 0.8,
+    hills: ['#cdd3d8', '#c2c9ce', '#b3bcc1', '#a3adb1'],
+    fog: 0xcfd4d8,
+    glow: 0,
+  },
+  fog: {
+    sky: ['#b9bfc3', '#bcc2c5', '#bfc4c7', '#c1c6c8'],
+    cloud: [193, 198, 200],
+    cover: 3,
+    hills: ['#c1c6c8', '#c1c6c8', '#c1c6c8', '#c1c6c8'],
+    fog: 0xc1c6c8,
+    glow: 0,
+  },
   night: {
     sky: ['#050912', '#0a1120', '#141d30', '#2a3144'],
     cloud: [30, 36, 52],

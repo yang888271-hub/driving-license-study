@@ -1,9 +1,10 @@
 import type { TestItem } from '../lib/types'
 import { go } from '../ui/router'
 import { save } from './store'
-import type { Config, Track } from './core/track'
+import { rng, type Config, type Track } from './core/track'
 import type { Sample } from './core/run'
-import { GRIP, type Vehicle, type ControlState } from './core/vehicle'
+import { condition, icy, PACE } from './core/condition'
+import type { Vehicle, ControlState } from './core/vehicle'
 import { roadJudge } from './judge/road'
 import type { Actor } from './traffic/city'
 import { skillJudge } from './judge/skill'
@@ -47,9 +48,14 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
     (exam ? '실전' : '연습') +
     ' · ' +
     (section?.label ?? '전체 코스')
+  /** 지금 자리의 노면과 바람 */
+  const around = () => condition(cfg, track, state.s, state.t)
   let ticks = 0
   function reset(a: Vehicle) {
     Object.assign(a, track.at(section?.start ?? 0))
+    // 연료는 탈 때마다 다르고, 엔진은 차가운 상태에서 시작한다.
+    a.fuel = 0.08 + 0.85 * rng(cfg.seed + 17)()
+    a.heat = 0.08
   }
   function record(a: Vehicle, c: ControlState) {
     frames.push({
@@ -97,16 +103,31 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
         .filter((o) => o.kind !== 'person' && o.v >= 0 && Math.abs(o.d - state.d) < 1.7 && o.s > state.s)
         .map((o) => o.s - state.s - a.base - 3.3),
     )
+    const { weather = 'clear' } = cfg,
+      bad = PACE[weather] < 1,
+      most = track.city
+        ? (state.s >= track.city.zone[0] && state.s <= track.city.zone[1]
+            ? track.city.schoolLimit
+            : track.city.limit) * PACE[weather]
+        : Infinity
+    const tips: [unknown, string][] = [
+      [weather === 'night' && c.headlight === 'off', '전조등을 켜세요 · F'],
+      [weather === 'fog' && c.headlight === 'off', '안개에서는 하향등을 켜세요 · F'],
+      [weather === 'fog' && c.headlight === 'high', '상향등은 안개에 되비쳐요 · 하향으로 바꾸세요'],
+      [(weather === 'rain' || weather === 'snow') && !c.wiper, '와이퍼를 켜세요 · T'],
+      [[0, 20, 45].some((ahead) => icy(cfg, track, state.s + ahead)), '빙판이에요 · 급제동과 급조향을 피하세요'],
+      [
+        a.v > 5 && flags.lead < a.v * (bad ? 2 : 1.3),
+        '앞차와 가까워요 · ' + (bad ? '3초' : '2초') + ' 이상 간격을 두세요',
+      ],
+      [bad && a.v * 3.6 > most + 3, '날씨가 나빠요 · ' + most.toFixed(0) + ' km/h 이하로 줄이세요'],
+      [Math.abs(around().wind) > 7 && a.v > 8, '옆바람이 불어요 · 두 손으로 핸들을 바로잡으세요'],
+      [cfg.flat && a.v > 8, '타이어 공기압이 낮아요 · 차가 오른쪽으로 쏠려요'],
+    ]
     flags.advice =
-      exam || cfg.help === false || a.v < 1 || flags.alarm
+      exam || cfg.help === false || a.v < 1 || flags.alarm || road?.env.sudden
         ? ''
-        : cfg.weather === 'night' && c.headlight === 'off'
-          ? '전조등을 켜세요 · F'
-          : cfg.weather === 'rain' && !c.wiper
-            ? '와이퍼를 켜세요 · T'
-            : a.v > 5 && flags.lead < a.v * (cfg.weather === 'rain' ? 2 : 1.3)
-              ? '앞차와 가까워요 · ' + (cfg.weather === 'rain' ? '빗길은 3초' : '2초') + ' 이상 간격을 두세요'
-              : ''
+        : (tips.find(([on]) => on)?.[1] ?? '')
     if (cfg.mode !== 'free' && ticks++ % 6 === 0) record(a, c)
     const line = exam ? state.order : state.hint
     if (cfg.voice && cfg.help !== false && line !== flags.spoken) {
@@ -162,6 +183,5 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
   }
   // 실전에서는 시험관 지시만, 연습에서는 도움말까지 보여 준다.
   const caption = () => (exam && !replay && !flags.ended ? state.order : state.notice || flags.advice || state.hint)
-  const grip = GRIP[cfg.weather ?? 'clear']
-  return { advance, flags, state, reset, exam, caption, grip }
+  return { advance, flags, state, reset, exam, caption, around }
 }

@@ -69,7 +69,7 @@ function trunk() {
   }
   return mergeGeometries(parts)
 }
-export function plants(mobile: boolean) {
+export function plants(mobile: boolean, snow = false) {
   const random = randomSource(31)
   const leaf = painted(256, 256, (ctx) => {
     for (let i = 0; i < 230; i++) {
@@ -94,6 +94,11 @@ export function plants(mobile: boolean) {
     side: T.DoubleSide,
     vertexColors: true,
   })
+  // 눈이 얹힌 나무는 희끗하고 푸른빛이 준다.
+  if (snow) {
+    leaves.color.setRGB(1.5, 1.25, 2)
+    leaves.emissive.setRGB(0.3, 0.33, 0.37)
+  }
   const bark = new T.MeshLambertMaterial()
   const dense = mobile ? 0.62 : 1
   return {

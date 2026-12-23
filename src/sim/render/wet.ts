@@ -1,5 +1,5 @@
 /** 앞유리의 물방울과 와이퍼. 와이퍼가 지나간 자리의 물방울을 지운다. */
-export function windshield(glass: HTMLElement) {
+export function windshield(glass: HTMLElement, snow = false) {
   const canvas = glass.querySelector('canvas'),
     ctx = canvas?.getContext('2d') ?? null
   const arms = [...glass.querySelectorAll<HTMLElement>('i')]
@@ -8,11 +8,20 @@ export function windshield(glass: HTMLElement) {
   const drop = document.createElement('canvas')
   drop.width = drop.height = 24
   const d = drop.getContext('2d')!
-  const body = d.createRadialGradient(12, 9, 1, 12, 12, 11)
-  body.addColorStop(0, 'rgba(240,247,252,.1)')
-  body.addColorStop(0.7, 'rgba(200,214,224,.32)')
-  body.addColorStop(0.9, 'rgba(50,64,76,.42)')
-  body.addColorStop(1, 'rgba(50,64,76,0)')
+  const body = snow ? d.createRadialGradient(12, 12, 1, 12, 12, 11) : d.createRadialGradient(12, 9, 1, 12, 12, 11)
+  const stops: [number, string][] = snow
+    ? [
+        [0, 'rgba(248,251,255,.95)'],
+        [0.6, 'rgba(240,246,252,.7)'],
+        [1, 'rgba(240,246,252,0)'],
+      ]
+    : [
+        [0, 'rgba(240,247,252,.1)'],
+        [0.7, 'rgba(200,214,224,.32)'],
+        [0.9, 'rgba(50,64,76,.42)'],
+        [1, 'rgba(50,64,76,0)'],
+      ]
+  for (const [at, color] of stops) body.addColorStop(at, color)
   d.fillStyle = body
   d.fillRect(0, 0, 24, 24)
   d.fillStyle = 'rgba(255,255,255,.75)'

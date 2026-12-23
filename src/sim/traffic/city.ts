@@ -1,3 +1,5 @@
+import { condition, PACE } from '../core/condition'
+import { stopping } from '../core/vehicle'
 import { signal, rng, type Config, type Track } from '../core/track'
 export type Look = 'sedan' | 'suv' | 'truck' | 'bus' | 'ambulance' | 'bike' | 'exam'
 export type Actor = {
@@ -9,6 +11,8 @@ export type Actor = {
   look?: Look
   tone?: number
   braking?: boolean
+  // 주차된 차 뒤에서 뛰어나온 아이
+  dash?: boolean
 }
 const LOOKS: Look[] = ['sedan', 'suv', 'bike', 'truck', 'suv', 'sedan', 'truck', 'sedan']
 export const situations = [
@@ -36,6 +40,17 @@ export function traffic(track: Track, cfg: Config, phase: number) {
   }))
   const actors: Actor[] = []
   const timers = [0, 0, 0, 0]
+  // 모든 주차 차량 뒤에서 나오지는 않으므로 어디서 나올지는 미리 알 수 없다.
+  const chance = rng(cfg.seed ^ 0x5bd1)
+  const spots = (cfg.dash ? (track.vans ?? []) : []).map((s) => ({
+    s: s + 3.4,
+    on: chance() < 0.6,
+    out: false,
+    d: 7.6,
+    v: 0,
+  }))
+  if (spots.length && !spots.some((q) => q.on)) spots[Math.floor(chance() * spots.length)].on = true
+  const pace = cfg.weather ? Math.max(0.65, PACE[cfg.weather]) : 1
   const env = {
     actors,
     selected,
@@ -45,6 +60,7 @@ export function traffic(track: Track, cfg: Config, phase: number) {
     closing: 0,
     side: Infinity,
     pedestrian: false,
+    sudden: false,
     collision: false,
     crossTraffic: false,
     blocked: false,
@@ -52,6 +68,26 @@ export function traffic(track: Track, cfg: Config, phase: number) {
   function update(s: number, d: number, t: number, playerV: number) {
     actors.length = 0
     const dt = 1 / 60
+    let runner: Actor | null = null
+    for (const spot of spots) {
+      if (!spot.on) continue
+      const away = spot.s - s
+      // 보이고 나서 1초 남짓 안에 끝까지 밟으면 아이 앞에 서고, 그대로 가면 부딪히는 때에 나온다.
+      const need = playerV * 0.2 + stopping(playerV, condition(cfg, track, spot.s)) + 2.5
+      if (!spot.out && playerV > 1.5 && away > 6 && away < 3.84 + need + playerV * 0.9) spot.out = true
+      if (!spot.out) continue
+      if (spot.d > 5.3) spot.d = Math.max(5.3, spot.d - 2.6 * dt)
+      else {
+        // 차 앞을 지날 때까지는 만나는 때에 맞춘 빠르기로, 그 뒤에는 뛰어서 건넌다.
+        if (!spot.v) {
+          const meet = Math.max(3, away - 3.84) / Math.max(1.5, playerV) + 0.2
+          spot.v = Math.min(3.2, Math.max(0.7, (5.3 - d) / meet))
+        }
+        spot.d -= (spot.d < d - 1.3 ? 2.6 : spot.v) * dt
+      }
+      if (spot.d > -11) runner = { kind: 'person', s: spot.s, d: spot.d, v: 0, tone: 4, dash: true }
+    }
+    env.sudden = !!runner && runner.d < 6 && runner.d > -3
     for (const car of cars) {
       const dir = car.d < 0 ? -1 : 1
       let gap = Infinity
@@ -75,8 +111,9 @@ export function traffic(track: Track, cfg: Config, phase: number) {
         map.events[1] > car.s
       )
         gap = Math.min(gap, map.events[1] - car.s - 7)
+      if (runner && (runner.s - car.s) * dir > 0) gap = Math.min(gap, (runner.s - car.s) * dir - 4.5)
       const target = Math.min(
-        car.s >= map.zone[0] && car.s <= map.zone[1] ? 7 : 12,
+        car.s >= map.zone[0] && car.s <= map.zone[1] ? 7 : 12 * pace,
         Math.sqrt(6 * Math.max(0, gap - 1)),
       )
       const speed = Math.min(target, Math.abs(car.v) + dt * 2.1, Math.max(0, gap / dt))
@@ -102,6 +139,7 @@ export function traffic(track: Track, cfg: Config, phase: number) {
       for (let j = 0; j < 3; j++)
         actors.push({ kind: 'person', s: u + 2.4 + j * 0.6, d: -6 + (time - 1) * 1.12 - j * 0.6, v: 0, tone: j + index * 3 })
     }
+    if (runner) actors.push(runner)
     env.event = -1
     for (const i of selected) {
       const u = map.events[i]
@@ -126,7 +164,9 @@ export function traffic(track: Track, cfg: Config, phase: number) {
     }
     env.side = env.front = env.rear = Infinity
     env.closing = 0
-    env.collision = env.pedestrian = env.crossTraffic = env.blocked = false
+    env.pedestrian = env.crossTraffic = env.blocked = false
+    // 길가에 세운 차와도 부딪힌다.
+    env.collision = !!track.vans?.some((v) => v - s > -3.4 && v - s < 6.4 && Math.abs(6.55 - d) < 1.75)
     for (const actor of actors) {
       const delta = actor.s - s,
         lateral = Math.abs(actor.d - d),
@@ -139,7 +179,7 @@ export function traffic(track: Track, cfg: Config, phase: number) {
       }
       if (Math.abs(delta) < 5 && !ped) env.side = Math.min(env.side, lateral - 1.75)
       if (delta >= -0.9 - half && delta < 3.84 + half && lateral < (ped ? 1.1 : 1.75)) env.collision = true
-      if (ped && delta > 0 && delta < 10 && Math.abs(actor.d) < 5.25) env.pedestrian = true
+      if (ped && !actor.dash && delta > 0 && delta < 10 && Math.abs(actor.d) < 5.25) env.pedestrian = true
       if (actor.v < 0 && delta > 0 && delta < 18) env.crossTraffic = true
       if (!actor.v && !ped && delta > 0 && delta < 18 && lateral < 1.8) env.blocked = true
     }

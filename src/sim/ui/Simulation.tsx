@@ -22,7 +22,7 @@ import {
 import type { Sample } from '../core/run'
 import { Connect } from './Connect'
 import DevDrive from './DevDrive'
-import { WEATHER } from './Exam'
+import { conditions, EXTRAS, WEATHER } from './Exam'
 
 function start(cfg: Config) {
   sessionStorage.setItem(
@@ -41,6 +41,7 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
   const [help, assist] = useState(true)
   const [voice, speak] = useState(true)
   const [weather, forecast] = useState<Weather>('clear')
+  const [extras, adjust] = useState({ wind: false, load: false, flat: false, dash: test === 'road' })
   const [inspection, check] = useState<string[]>([])
   const road = test === 'road'
   return (
@@ -114,11 +115,41 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
         </div>
         {weather !== 'clear' && (
           <p className="text-sub text-sm">
-            {weather === 'rain'
-              ? '빗길은 정지거리가 길어지고 빨리 돌면 미끄러져요. 와이퍼를 켜고 간격을 넓히세요.'
-              : '전조등을 켜야 앞이 보여요. 마주 오는 차가 있으면 하향등으로 낮추세요.'}
+            {
+              {
+                rain: '빗길은 정지거리가 길어지고 빨리 돌면 미끄러져요. 와이퍼를 켜고 간격을 넓히세요.',
+                snow: '눈길은 정지거리가 3배 가까이 늘어요. 제한속도의 절반으로 달리고, 도로주행의 빙판을 조심하세요.',
+                fog: '앞이 60~70 m 정도만 보여요. 하향등을 켜세요. 상향등은 안개에 되비쳐 더 안 보여요.',
+                night: '전조등을 켜야 앞이 보여요. 마주 오는 차가 있으면 하향등으로 낮추세요.',
+              }[weather]
+            }
           </p>
         )}
+        <details>
+          <summary>
+            운전 조건 더하기
+            {EXTRAS.some(([k]) => extras[k] && (road || k !== 'dash')) &&
+              ' · ' +
+                EXTRAS.filter(([k]) => extras[k] && (road || k !== 'dash'))
+                  .map(([, name]) => name)
+                  .join(', ')}
+          </summary>
+          <div className="grid gap-2 mt-2">
+            {EXTRAS.filter(([k]) => road || k !== 'dash').map(([k, name, about]) => (
+              <button
+                key={k}
+                className="pick text-left"
+                aria-pressed={extras[k]}
+                onClick={() => adjust({ ...extras, [k]: !extras[k] })}
+              >
+                <b>
+                  {name} {extras[k] ? '켬' : '끔'}
+                </b>
+                <span className="block text-sm">{about}</span>
+              </button>
+            ))}
+          </div>
+        </details>
         {mode === 'practice' && (
           <select
             aria-label="연습 구간"
@@ -192,6 +223,7 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
               license,
               mode,
               weather,
+              ...extras,
               section,
               voice,
               help: mode !== 'free' || help,
@@ -288,7 +320,7 @@ function Result({ id, tracks }: { id: number; tracks: Track[] }) {
               {disqualified ? '실격' : passed ? '합격' : '불합격'} · {log.course}
             </h2>
             <p>
-              {LICENSE[cfg.license].label} · {WEATHER[cfg.weather ?? 'clear']} · {Math.floor(summary.duration)}초 {log.memo}
+              {LICENSE[cfg.license].label} · {conditions(cfg)} · {Math.floor(summary.duration)}초 {log.memo}
             </p>
           </div>
         </div>

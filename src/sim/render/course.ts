@@ -26,10 +26,11 @@ const surfaceOf: Record<number, Surface> = {
 
 export function course(world: T.Scene, track: Track, weather: Weather, mobile: boolean) {
   const { at, length, stop, cross, data } = track
-  const night = weather === 'night'
+  const night = weather === 'night',
+    snow = weather === 'snow'
   const ground = (p: { x: number; y: number }) => track.height(p.x, p.y)
   const skin = surfaces(weather),
-    flora = plants(mobile),
+    flora = plants(mobile, snow),
     cube = new T.BoxGeometry(),
     tube = new T.CylinderGeometry(0.5, 0.5, 1, 10),
     random = randomSource(4127)
@@ -37,7 +38,8 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   const chunks = new Map<string, ReturnType<typeof batcher>>()
   const chunk = (p: { x: number; y: number }) => {
     const size = mobile ? 340 : 200
-    const key = Math.floor(p.x / size) + ',' + Math.floor(p.y / size)
+    // 첫 도로(y=0)가 묶음의 경계에 걸리지 않게 반 칸 민다.
+    const key = Math.floor(p.x / size) + ',' + Math.floor(p.y / size + 0.5)
     if (!chunks.has(key)) chunks.set(key, batcher(world))
     return chunks.get(key)!
   }
@@ -69,7 +71,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   function panel(p: Point, w: number, h: number, y: number, draw: (c: CanvasRenderingContext2D) => void, px = 512, flat = false) {
     const map = painted(px, Math.round((px * h) / w), draw)
     map.wrapS = map.wrapT = T.ClampToEdgeWrapping
-    const shade = night ? 0.5 : weather === 'rain' ? 0.72 : 0.94
+    const shade = night ? 0.5 : weather === 'clear' ? 0.94 : 0.74
     const mesh = new T.Mesh(
       new T.PlaneGeometry(w, h),
       new T.MeshBasicMaterial({ map, transparent: true, color: new T.Color(shade, shade, shade) }),
@@ -246,27 +248,59 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
       )
     }
   }
+  const icePattern = snow
+    ? painted(256, 256, (ctx) => {
+        ctx.clearRect(0, 0, 256, 256)
+        ctx.fillStyle = 'rgba(88,116,138,.55)'
+        ctx.fillRect(0, 0, 256, 256)
+        for (let i = 0; i < 70; i++) {
+          const x = random() * 256,
+            y = random() * 256,
+            r = 14 + random() * 34
+          const g = ctx.createRadialGradient(x, y, 1, x, y, r)
+          g.addColorStop(0, 'rgba(70,92,108,.62)')
+          g.addColorStop(1, 'rgba(70,92,108,0)')
+          ctx.fillStyle = g
+          ctx.fillRect(0, 0, 256, 256)
+        }
+        // 가장자리는 눈 속으로 옅어진다.
+        const edge = ctx.createLinearGradient(0, 0, 0, 256)
+        for (const [at, alpha] of [[0, 0], [0.12, 1], [0.88, 1], [1, 0]]) edge.addColorStop(at, `rgba(0,0,0,${alpha})`)
+        ctx.globalCompositeOperation = 'destination-in'
+        ctx.fillStyle = edge
+        ctx.fillRect(0, 0, 256, 256)
+      })
+    : null
+  const iceMat = new T.MeshStandardMaterial({
+    map: icePattern,
+    transparent: true,
+    roughness: 0.08,
+    metalness: 0.1,
+    envMapIntensity: 0.5,
+    depthWrite: false,
+  })
   const lampOn = new T.MeshBasicMaterial({ toneMapped: false })
 
   // 바닥
   const land = new T.Mesh(new T.PlaneGeometry(9000, 9000), skin.materials.grass.clone())
   land.material.onBeforeCompile = skin.materials.grass.onBeforeCompile
   land.material.customProgramCacheKey = () => 'land'
-  ;(land.material as T.MeshLambertMaterial).color.multiply(new T.Color(track.city ? 0x7d8465 : 0x6f8148))
+  ;(land.material as T.MeshLambertMaterial).color.multiply(new T.Color(snow ? 0xf2f6fb : track.city ? 0x7d8465 : 0x6f8148))
   land.rotation.x = -Math.PI / 2
   land.position.y = -0.13
   land.receiveShadow = true
   world.add(land)
 
   const block = buildings(world, weather, mobile)
-  const fleet = trafficView(world, track, weather)
+  const fleet = trafficView(world, track, weather, mobile)
   const extras: Extra[] = [],
     crowd: Person[] = []
   let loop: ReturnType<typeof path> | null = null
   const bay = data.parking
   const city = track.city
   if (city) {
-    const last0 = track.turns.at(-1)!.start - 1120
+    const last0 = track.turns.at(-1)!.start - 1120,
+      last = (s: number) => s >= last0
     const crossing = (s: number, room: number) =>
       city.signals.some((u) => Math.abs(s - u - 8) < room) || Math.abs(s - city.crossing - 8) < room
     for (const q of track.parts) {
@@ -277,16 +311,20 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
         const wide = q.k ? span * 2.15 : span + 0.02
         const strip = (d: number, w: number, color: number, h = 0.01, t = 0.016) =>
           box(at(mid, d), w, wide, color, h, t)
-        const last = mid >= last0
+        const narrow = last(mid)
         const school = mid >= city.zone[0] && mid < city.zone[1]
-        strip(last ? 1.75 : -1.75, last ? 7 : 14.4, school ? 0xa4574c : asphalt, -0.06, 0.12)
+        strip(narrow ? 1.75 : -1.75, narrow ? 7 : 14.4, school ? 0xa4574c : asphalt, -0.06, 0.12)
+        if (snow && !q.k)
+          // 바퀴가 지나가 드러난 길
+          for (const lane of narrow ? [0, 3.5] : [-7, -3.5, 0, 3.5])
+            for (const side of [-0.78, 0.78]) strip(lane + side, 0.5, 0x5c5f62, 0.004)
         if (q.angle !== -180) {
           strip(-1.87, 0.12, yellow)
           strip(-1.63, 0.12, yellow)
         }
         if (!q.k && Math.floor(s / 5) % 2 === 0) strip(1.75, 0.12, white)
         strip(5.25, 0.14, white)
-        if (!last) {
+        if (!narrow) {
           strip(-8.75, 0.14, white)
           if (!q.k && Math.floor(s / 5) % 2 === 0) strip(-5.25, 0.12, white)
         }
@@ -296,7 +334,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
         if (!open) {
           strip(5.62, 0.2, concrete, 0.05, 0.2)
           strip(7.7, 4, school ? 0xb98f7c : 0xa9a49c, 0.03, 0.2)
-          if (last) strip(-1.98, 0.2, concrete, 0.05, 0.2)
+          if (narrow) strip(-1.98, 0.2, concrete, 0.05, 0.2)
           else {
             strip(-9.1, 0.2, concrete, 0.05, 0.2)
             strip(-11.2, 4, school ? 0xb98f7c : 0xa9a49c, 0.03, 0.2)
@@ -304,7 +342,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
         }
         if (q.k || mid - q.start < 14 || q.end - mid < 14 || crossing(mid, 17)) continue
         const n = Math.floor((s - q.start) / 5)
-        const sides = last ? [1] : [1, -1]
+        const sides = narrow ? [1] : [1, -1]
         for (const side of sides) {
           const edge = side > 0 ? 0 : -3.5
           if (n % 4 === 1) tree(at(mid, edge + side * 6.7), 5.6 + random() * 1.8, n % 8 === 5)
@@ -372,6 +410,19 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     label(20, 6.2, '최고 50')
     for (const s of [0, length]) box(at(s, 1.75), 7, 0.5, white, 0.022)
     label(length, 6.2, '종료')
+    if (snow)
+      for (const [from, to] of track.ice ?? []) {
+        const p = at((from + to) / 2, last(from) ? 1.75 : -1.75)
+        const sheet = new T.Mesh(new T.PlaneGeometry(last(from) ? 6.6 : 13.6, to - from, 1, 1), iceMat)
+        sheet.position.set(p.y, 0.03, -p.x)
+        sheet.rotation.set(-Math.PI / 2, 0, -p.yaw)
+        sheet.receiveShadow = true
+        world.add(sheet)
+        label(from - 8, 6.2, '결빙 주의')
+      }
+    // 길가에 걸쳐 세운 차
+    for (const [i, s] of (track.vans ?? []).entries())
+      extras.push({ look: 'truck', at: at(s, 6.55), color: [0x3f6c9c, 0xe9ebec, 0x46574b, 0xd8dadb, 0x8a2f2c][i % 5], ground: 0.1 })
     // 버스 정류장
     for (const s of [330, 1700, 2520, 3700]) {
       const p = at(s, 8.6)
@@ -570,12 +621,14 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     36,
   )
   guide.frustumCulled = false
+  // 바퀴 경로는 거울에 비치지 않는다.
+  guide.layers.set(1)
   world.add(guide)
   const near: Person[] = []
   return {
     kit: fleet.kit,
     update(a: Vehicle, c: ControlState, time: number, phase: number, help: boolean, actors: Actor[] = []) {
-      const cars = [...extras]
+      const cars = city ? extras.filter((e) => Math.hypot(e.at.x - a.x, e.at.y - a.y) < 220) : [...extras]
       if (loop) {
         const p = loop.at((time * 3.4) % loop.length, 0)
         cars.push({ look: 'exam', at: offset(p, 0, 1.5), color: 0xf3f4f2 })
@@ -585,7 +638,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
       for (const g of signals) g.group.visible = far(g.at) < (mobile ? 220 : 330)
       near.length = 0
       for (const p of crowd) if (Math.abs(p.at.x - a.x) + Math.abs(p.at.y - a.y) < 150) near.push(p)
-      fleet.draw(actors, time, cars, near)
+      fleet.draw(actors, time, a, cars, near)
       lights.forEach(({ red, green }, i) => {
         const on = signal(time, phase + i * 7, track.city ? 32 : 40)
         red.color.set(on ? 0xff2a1f : 0x2c0f10)
@@ -618,6 +671,8 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
       for (const b of chunks.values()) b.dispose()
       ;(poolMesh?.material as T.Material | undefined)?.dispose()
       lampOn.dispose()
+      iceMat.dispose()
+      icePattern?.dispose()
       guide.material.dispose()
       halo.dispose()
       bulbs.forEach((b) => b.dispose())

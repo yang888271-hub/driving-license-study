@@ -1,5 +1,6 @@
 import type { TestItem } from '../../lib/types'
 import type { Vehicle, ControlState } from '../core/vehicle'
+import { PACE } from '../core/condition'
 import { signal, rng, type Track, type Config } from '../core/track'
 import { recorder } from './events'
 import { traffic, situations } from '../traffic/city'
@@ -120,6 +121,7 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
       red ||
       env.front < 35 ||
       env.pedestrian ||
+      env.sudden ||
       env.event >= 0 ||
       !!turn ||
       crossing ||
@@ -157,7 +159,7 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
     const rapid = acc > 3 && t - launch < 1
     // 엔진 제동만으로 줄어든 속도는 급브레이크가 아니다.
     const braking = c.brake > 0.25 || c.parkingBrake || (!manual && c.selector === 'P')
-    const hard = braking && acc < -4 && !env.pedestrian && env.front > 12 && env.event < 0
+    const hard = braking && acc < -4 && !env.pedestrian && !env.sudden && env.front > 12 && env.event < 0
     if (rapid || jerk || a.rpm >= 4500)
       hit(
         9,
@@ -175,8 +177,10 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
     if (started && s - start < 4 && c.blinker !== 'left') hit(12, '출발 신호 중지', '진입까지 유지')
     if (s - start >= 14 && s - start < 30 && c.blinker === 'left') hit(13, '출발 신호 지속', '진입 뒤 해제')
     if (c.ignition === 'start' && priorRPM > 0) hit(14, '시동 중 재조작', '시동 전만 조작')
-    slow = !wait && going && v < limit * 0.6 && s - start > 20 ? slow + 1 : 0
-    if (slow >= 600) hit(15, speed, '10초간 ' + limit * 0.6 + ' km/h 미만')
+    // 비·눈·안개에는 줄여 달리는 것이 맞으므로 느리다고 보는 기준도 낮춘다.
+    const least = limit * 0.6 * PACE[cfg.weather ?? 'clear']
+    slow = !wait && going && v < least && s - start > 20 ? slow + 1 : 0
+    if (slow >= 600) hit(15, speed, '10초간 ' + least.toFixed(0) + ' km/h 미만')
     if (!wait && oscillations >= 8) hit(16, '가감속 반복', '속도 유지')
     rev = manual && a.rpm > 3800 && Number(c.gear) < 3 ? rev + 1 : 0
     if (rev >= 180) hit(17, '저단 고회전', '상향 변속')
@@ -258,7 +262,7 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
       hit('dq_danger', env.collision ? '충돌' : '후퇴·경로 이탈', '안전거리 확보')
     if (red && front > light && prev + a.base + (cfg.license === '2a' ? 0.9 : 1.2) <= light)
       hit('dq_signal', '적색 진입', '정지선 앞 대기')
-    if (env.pedestrian && going && env.actors.some((o) => o.kind === 'person' && o.s - s < 5 && o.s > s))
+    if (env.pedestrian && going && env.actors.some((o) => o.kind === 'person' && !o.dash && o.s - s < 5 && o.s > s))
       hit('dq_pedestrian', '보행자 통행 방해', '횡단 완료까지 대기')
     if (zone && v > limit) hit('dq_zone', speed, limit + ' km/h 이하')
     if (d < -0.94 && !uturn) hit('dq_center', d.toFixed(2) + ' m', '중앙선 우측')
@@ -303,8 +307,10 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[]) {
         ? '종료선을 지나 정지 후 주차브레이크, 시동 끄기, 주차 기어'
         : !started
           ? '안전띠와 좌측 신호를 확인하고 출발하세요'
-          : env.event >= 0
-            ? situations[env.event]
+          : env.sudden
+            ? '아이가 뛰어나와요! 멈추세요'
+            : env.event >= 0
+              ? situations[env.event]
             : env.pedestrian
               ? '횡단 보행자 주의'
               : red

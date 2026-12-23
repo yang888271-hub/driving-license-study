@@ -14,6 +14,7 @@ export function sound() {
   let loops: Record<'low' | 'high' | 'road' | 'wind' | 'rain' | 'tire' | 'siren', Loop> | undefined
   let was: { belt: boolean; door: boolean; park: boolean; rpm: number; gear: string; tick: number; wipe: number } | undefined
 
+  let abs = 0
   function enable() {
     if (!window.AudioContext) return
     if (!ctx) {
@@ -152,7 +153,7 @@ export function sound() {
       if (ctx) effects[name]()
     },
     /** 운전 상태를 매 화면 넘겨 받아 이어지는 소리를 맞추고, 달라진 조작의 소리를 낸다. */
-    frame(a: Vehicle, c: ControlState, clock: number, around: { rain: boolean; siren: number; wiper: number }) {
+    frame(a: Vehicle, c: ControlState, clock: number, around: { rain: boolean; siren: number; wiper: number; wind: number }) {
       const now = {
         belt: c.seatbelt,
         door: c.doorClosed,
@@ -170,7 +171,11 @@ export function sound() {
         loops.low.osc!.frequency.setTargetAtTime(Math.max(20, a.rpm / 30), ctx.currentTime, 0.04)
         loops.high.osc!.frequency.setTargetAtTime(Math.max(20, a.rpm / 15), ctx.currentTime, 0.04)
         set('road', Math.min(0.32, v * 0.017), 190 + v * 16)
-        set('wind', Math.min(0.05, v * v * 0.00016))
+        set('wind', Math.min(0.05, v * v * 0.00016) + Math.abs(around.wind) * 0.011, 700 + Math.abs(around.wind) * 45)
+        // 바퀴가 잠기지 않게 풀었다 잡는 ABS
+        const pulse = a.slip && c.brake > 0.1 ? Math.floor(clock * 14) : 0
+        if (pulse && pulse !== abs) hiss(130, 0.05, 0.9)
+        abs = pulse
         set('rain', around.rain ? 0.018 + v * 0.0011 : 0)
         set('tire', a.slip ? 0.22 : 0)
         const near = around.siren

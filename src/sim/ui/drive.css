@@ -511,7 +511,7 @@ body:has(.drive) {
 .drive .lamps {
   display: flex;
   justify-content: center;
-  gap: 11px;
+  gap: 9px;
   height: 25px;
   align-items: center;
 }
@@ -529,7 +529,7 @@ body:has(.drive) {
 .drive .lamps .on[data-lamp='high'] {
   color: #5aa9ff;
 }
-.drive .lamps .on[data-lamp='engine'] {
+.drive .lamps .on:is([data-lamp='engine'], [data-lamp='fuel'], [data-lamp='tire'], [data-lamp='ice']) {
   color: #ffb22e;
 }
 .drive .glass canvas {
@@ -666,4 +666,12 @@ body:has(.drive) {
 }
 .drive aside:empty {
   display: none;
+}
+.drive.abs .brake {
+  animation: abs 0.08s infinite steps(2);
+}
+@keyframes abs {
+  50% {
+    transform: translateY(4px);
+  }
 }

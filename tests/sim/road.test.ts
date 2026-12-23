@@ -7,7 +7,8 @@ import { roadJudge, roadKinds } from '../../src/sim/judge/road'
 import { scoreMarks } from '../../src/lib/marks'
 import { marks } from '../../src/sim/judge/events'
 import type { TestItem } from '../../src/lib/types'
-import { roadTrack, signal } from '../../src/sim/core/track'
+import { condition } from '../../src/sim/core/condition'
+import { roadTrack, signal, type Config } from '../../src/sim/core/track'
 import { keyboard } from '../../src/sim/input/keyboard'
 import { vehicle, controls, step, shift, wheelRPM, type Vehicle, type ControlState } from '../../src/sim/core/vehicle'
 const items = criteria.items as TestItem[]
@@ -65,10 +66,16 @@ function manualFeet() {
     c.brake = 0
   }
 }
-const drives = (['1a', '1m'] as const).flatMap((license) =>
-  routes.map((route) => ({ name: route.name, license, route })),
+type Drive = { name: string; license: '1a' | '1m'; route: (typeof routes)[number]; extra?: Partial<Config>; note?: string }
+const drives: Drive[] = (['1a', '1m'] as const).flatMap((license) =>
+  routes.map((route) => ({ name: route.name, license, route, note: '' })),
 )
-it.each(drives)('$name 노선 $license · 100점', ({ route, license }) => {
+// 아이를 피해 끝까지 밟아 서거나, 눈길을 절반 속도로 달려도 감점이 없어야 한다.
+for (const license of ['1a', '1m'] as const)
+  drives.push({ name: 'A', license, route: routes[0], extra: { dash: true }, note: '· 뛰어나온 아이' })
+drives.push({ name: 'A', license: '1a', route: routes[0], extra: { weather: 'snow', dash: true }, note: '· 눈길' })
+drives.push({ name: 'A', license: '1a', route: routes[0], extra: { weather: 'fog', wind: true, load: true, flat: true }, note: '· 안개·바람·짐·타이어' })
+it.each(drives)('$name 노선 $license $note · 100점', ({ route, license, extra }) => {
   const track = roadTrack(data, map, route)
   expect(track.length).toBeGreaterThanOrEqual(5000)
   const cfg = {
@@ -80,7 +87,12 @@ it.each(drives)('$name 노선 $license · 100점', ({ route, license }) => {
     section: -1,
     inspection: 4,
     seed: 688,
+    ...extra,
   } as const
+  const slow = extra?.weather ? 0.55 : 1
+  let met = 0,
+    dodge = 0,
+    yielding = 0
   const { state: r, judge, actors } = roadJudge(track, cfg, items)
   const a = Object.assign(vehicle(cfg.license), track.at(0))
   const c = controls()
@@ -121,7 +133,7 @@ it.each(drives)('$name 노선 $license · 100점', ({ route, license }) => {
       }
     }
     const turn = track.turns.find((q) => s < q.end)
-    let target = 12
+    let target = 12 * slow
     if (turn && turn.start - s < 40) {
       target = 4
       c.blinker = turn.k < 0 ? 'left' : 'right'
@@ -134,7 +146,8 @@ it.each(drives)('$name 노선 $license · 100점', ({ route, license }) => {
       if (
         s > u - 70 &&
         s < u - 4 &&
-        (signal(t + 1 / 60, r.phase + j * 7) || ((t + r.phase + j * 7) % 32 > 25 && s < u - 18))
+        (signal(t + 1 / 60, r.phase + j * 7) || ((t + r.phase + j * 7) % 32 > 25 &&
+            (slow < 1 ? a.v < 0.5 || (a.v * a.v) / 5 < u - 4.6 - s : s < u - 18)))
       )
         stop = Math.min(stop, u - 5)
     }
@@ -146,7 +159,10 @@ it.each(drives)('$name 노선 $license · 100점', ({ route, license }) => {
     if (
       turn?.angle === -90 &&
       s > turn.start - 45 &&
-      actors.some((o) => o.v < 0 && Math.abs(o.s - turn.start - (turn.start - s) * 3) < 23)
+      (slow === 1 || s < turn.start - 3) &&
+      (actors.some((o) => o.v < 0 && Math.abs(o.s - turn.start - (turn.start - s) * 3) < 23)
+        ? (yielding = 90)
+        : slow < 1 && yielding-- > 0)
     )
       stop = Math.min(stop, Math.max(s, turn.start - 6))
     if (stop < Infinity) target = Math.min(target, Math.sqrt(Math.max(0, 4 * (stop - s - 0.25))))
@@ -159,8 +175,19 @@ it.each(drives)('$name 노선 $license · 100점', ({ route, license }) => {
           (lane - r.d) * 0.27,
       ),
     )
-    const acc = Math.max(-2.9, Math.min(2.4, (target - a.v) * 5))
+    // 아이가 보이고 0.7초 뒤에 밟고, 지나갈 때까지 기다린다.
+    const kid = actors.find((o) => o.dash && o.d < 5.6 && o.d > r.d - 2.2 && o.s > s)
+    dodge = kid ? dodge + 1 : 0
+    if (dodge === 1) met++
+    if (dodge > 42) target = 0
+    const most = extra?.weather === 'snow' ? 2.6 : 2.9
+    const acc = Math.max(-most, Math.min(slow < 1 ? 1.6 : 2.4, (target - a.v) * 5))
     feet(a, c, acc, a.v < 0.35 && (target < 0.1 || stop - s < 1))
+    if (dodge > 42) {
+      c.throttle = 0
+      if (a.v > 0.35) c.brake = 1
+      if (license === '1m') c.clutch = 1
+    }
     if (a.v > 1) gears.add(c.gear)
     if (a.v < 0.1 && s > track.length && held[2] > 20) {
       c.ignition = 'off'
@@ -168,7 +195,7 @@ it.each(drives)('$name 노선 $license · 100점', ({ route, license }) => {
       if (license === '1a') c.selector = 'P'
       else shift(c, 1)
     }
-    step(a, c, track.height)
+    step(a, c, track.height, extra && condition(cfg, track, s, t))
     judge(a, c, head)
     peak = Math.max(peak, a.v)
     if (a.v * 3.6 >= 40) fast += a.v / 60
@@ -178,7 +205,8 @@ it.each(drives)('$name 노선 $license · 100점', ({ route, license }) => {
       )
   }
   expect(r.done, JSON.stringify([r.s, peak])).toBe(true)
-  expect(fast).toBeGreaterThan(400)
+  if (slow === 1) expect(fast).toBeGreaterThan(400)
+  if (extra?.dash) expect(met).toBeGreaterThan(0)
   if (license === '1m') expect([1, 2, 3].every((g) => gears.has(g))).toBe(true)
   expect(scoreMarks(marks(r.events), items)).toEqual({ score: 100, disqualified: false })
 })

@@ -2,9 +2,14 @@ import type spec from '../../../public/data/sim/skill_course_01.json'
 import type { License, TestKind } from '../../lib/types'
 export type Layout = typeof spec
 export type Point = { x: number; y: number; yaw: number }
-export type Weather = 'clear' | 'rain' | 'night'
+export type Weather = 'clear' | 'rain' | 'snow' | 'fog' | 'night'
 export type Config = {
   weather?: Weather
+  // 옆바람, 짐 가득, 타이어 공기압 부족, 갑자기 나오는 보행자
+  wind?: boolean
+  load?: boolean
+  flat?: boolean
+  dash?: boolean
   help?: boolean
   test: TestKind
   mode: 'exam' | 'practice' | 'free'
@@ -121,7 +126,7 @@ export function skillTrack(data: Layout) {
     limit: (shape.length * 3.6) / 15 + 460,
   }
 }
-export type Track = ReturnType<typeof skillTrack> & { city?: City; route?: Route; yard?: boolean; bumps?: number[] }
+export type Track = ReturnType<typeof skillTrack> & { city?: City; route?: Route; yard?: boolean; bumps?: number[]; vans?: number[]; ice?: number[][] }
 /** 출발 연습장: 평지와 12% 오르막만 있는 곧은 길 */
 export function yardTrack(height: (x: number, y: number) => number) {
   return {
@@ -154,13 +159,40 @@ export function roadTrack(data: Layout, city: City, route: Route): Track {
   legs[6][0] -= route.branchOffset
   legs.at(-1)![0] += route.extension
   const shape = path(legs, { x: route.origin[0], y: route.origin[1], yaw: (route.heading * Math.PI) / 180 })
+  const bumps = [city.zone[0] + 55, city.zone[0] + 185]
+  // 신호, 회전, 다른 상황과 떨어진 곧은 길에만 길가 주차 차량과 빙판을 둔다.
+  const busy = [
+    ...city.signals.map((s) => [s, 75]),
+    [city.crossing, 75],
+    ...city.events.map((s) => [s, 115]),
+    ...city.change.map((s) => [s, 45]),
+    [330, 40],
+    ...[1700, 2520, 3700, ...bumps].map((s) => [s, 25]),
+  ]
+  const free = shape.parts
+    .filter((q) => !q.k)
+    .flatMap((q) =>
+      Array.from({ length: Math.floor((q.end - q.start) / 20) }, (_, i) => q.start + 12.5 + i * 20).filter(
+        (s) => s > q.start + 45 && s < q.end - 75,
+      ),
+    )
+    .filter((s) => s > 400 && busy.every(([at, room]) => Math.abs(s - at) > room))
+  const vans: number[] = [],
+    ice: number[][] = []
+  for (const s of free) {
+    if (vans.length < 5 && s - (vans.at(-1) ?? -999) > 700) vans.push(s)
+    else if (ice.length < 5 && vans.every((v) => Math.abs(v - s) > 90) && s - (ice.at(-1)?.[0] ?? -999) > 700)
+      ice.push([s, s + 38])
+  }
   return {
     ...skillTrack(data),
     ...shape,
+    vans,
+    ice,
     city,
     route,
     // 어린이보호구역 과속방지턱
-    bumps: [city.zone[0] + 55, city.zone[0] + 185],
+    bumps,
     height: () => 0,
     sections: city.practice.map(([label, start, end]) => ({
       label: String(label),
