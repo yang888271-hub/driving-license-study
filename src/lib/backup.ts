@@ -39,7 +39,7 @@ export function parseBackup(text: string): Backup {
     delete row.simId
     const summary=row.summary
     if(!isObj(summary)||!isObj(summary.cfg)||summary.cfg.test!==row.test||
-      !['1a','1m','2a'].includes(String(summary.cfg.license))||
+      !['1a','1m','2a','2m'].includes(String(summary.cfg.license))||
       ![0,1,2,3].includes(summary.cfg.route as number)||
       !Array.isArray(summary.events)||!summary.events.every(e=>isObj(e)&&typeof e.itemId==='string'&&
         typeof e.t==='number'&&typeof e.s==='number'&&typeof e.value==='string'&&typeof e.limit==='string'&&

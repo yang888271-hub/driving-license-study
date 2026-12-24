@@ -1,3 +1,5 @@
+import { examCar } from './examCar'
+import { LICENSE } from '../../lib/exam'
 import type { License } from '../../lib/types'
 import { dt } from './loop'
 
@@ -55,7 +57,7 @@ export function vehicle(license: License, x = 0) {
     slip: false,
     fuel: 0.6,
     heat: 0.5,
-    base: license === '2a' ? 2.6 : 2.64,
+    base: examCar(license).base,
   }
 }
 export type Vehicle = ReturnType<typeof vehicle>
@@ -78,7 +80,7 @@ export const DRY: Condition = { grip: 10, wind: 0, mass: 1, flat: false }
 export const stopping = (v: number, { grip, mass } = DRY) => v + (v * v) / (2 * Math.min(7 / mass, grip))
 
 export function step(a: Vehicle, c: ControlState, height: Height, { grip, wind, mass, flat } = DRY) {
-  const manual = a.license === '1m'
+  const manual = LICENSE[a.license].manual
   const cos = Math.cos(a.yaw),
     sin = Math.sin(a.yaw)
   a.pitch = Math.atan2(height(a.x + a.base * cos, a.y + a.base * sin) - height(a.x, a.y), a.base)
@@ -143,6 +145,6 @@ export function step(a: Vehicle, c: ControlState, height: Height, { grip, wind, 
     most = Math.abs(a.v) > 2 ? Math.max(room, grip * 0.45) / Math.abs(a.v) : Infinity
   a.slip = spin || (Math.abs(a.v) > 2 && (Math.abs(turn) > most || braking > grip))
   // 옆바람은 키가 큰 트럭을 더 밀고, 바람 빠진 타이어 쪽으로 차가 쏠린다.
-  const drift = a.v * (wind * (a.license === '2a' ? 0.0001 : 0.00013) + (flat ? 0.0006 : 0))
+  const drift = a.v * (wind * examCar(a.license).wind + (flat ? 0.0006 : 0))
   a.yaw += (Math.max(-most, Math.min(most, turn)) + drift) * dt
 }

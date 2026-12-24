@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { painted } from './materials'
+import { randomSource } from './landscape'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 /** 운전석에서 보이는 차 안. 원점은 운전자의 눈, 앞은 -Z, 오른쪽은 +X. */
@@ -89,7 +91,20 @@ export function cabin(sedan: boolean, examiner: boolean) {
   add(new T.SphereGeometry(0.034, 14, 12), dark, 0.44, -0.51, -0.175)
   add(new T.BoxGeometry(0.032, 0.036, 0.22), dark, 0.36, -0.67, 0.08, 0.26)
   if (sedan) {
-    const hood = add(new T.BoxGeometry(1.62, 0.06, 1.1), new T.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.3, metalness: 0.2 }), 0.42, -0.62, -1.75, -0.07)
+    // 운전석 쪽 보닛 능선과 아래로 휘는 앞 모서리
+    const panel = new T.PlaneGeometry(1.74, 1.15, 64, 16).rotateX(-Math.PI / 2)
+    const pos = panel.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const side = Math.abs(pos.getX(i)) / .87
+      const depth = .5 - pos.getZ(i) / 1.15
+      const ridge = .018 * Math.exp(-(((side - .72 + .13 * depth) / .055) ** 2))
+      pos.setY(i, ridge - .036 * side ** 4 - .075 * depth - .026 * depth ** 9)
+      pos.setZ(i, pos.getZ(i) + .1 * side ** 4 * depth)
+    }
+    panel.computeVertexNormals()
+    const hood = add(panel, new T.MeshStandardMaterial({
+      color: 0xdce4ed, roughness: .31, metalness: .24,
+    }), .42, -.387, -1.735)
     hood.receiveShadow = true
   }
   // 조수석
@@ -140,15 +155,27 @@ export function cabin(sedan: boolean, examiner: boolean) {
     root.remove(m)
   }
   for (const m of solid) m.dispose()
+  // 차광 패널과 문 안감에 잔결을 만들고 측면에서 들어오는 빛을 흩뜨린다.
+  const grain = painted(256, 256, (ctx) => {
+    const random = randomSource(84)
+    const pixels = ctx.createImageData(256, 256)
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const shade = 197 + Math.round(random() * 58)
+      pixels.data.set([shade, shade, shade, 255], i)
+    }
+    ctx.putImageData(pixels, 0, 0)
+  }, false)
+  grain.repeat.set(2.5, 2.5)
   root.add(
     new T.Mesh(
       mergeGeometries(parts),
-      new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, envMapIntensity: 0.38 }),
+      new T.MeshStandardMaterial({ vertexColors: true, map: grain, bumpMap: grain, bumpScale: .00075, roughness: 0.81, envMapIntensity: 0.38 }),
     ),
   )
   return {
     root,
     dispose() {
+      grain.dispose()
       root.traverse((o) => {
         if (o instanceof T.Mesh) {
           o.geometry.dispose()

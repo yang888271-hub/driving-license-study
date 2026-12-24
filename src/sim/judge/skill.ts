@@ -1,3 +1,5 @@
+import { examCar } from '../core/examCar'
+import { LICENSE } from '../../lib/exam'
 import type { TestItem } from '../../lib/types'
 import { inBay, offset, rng, signal, type Config, type Track } from '../core/track'
 import type { Vehicle, ControlState } from '../core/vehicle'
@@ -21,7 +23,8 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
   const { data, cross, stop, sections, posts } = track,
     bay = data.parking,
     [begin, end] = data.accel
-  const manual = cfg.license === '1m',
+  const car = examCar(cfg.license),
+    manual = LICENSE[cfg.license].manual,
     part = sections[cfg.section],
     start = part?.start ?? 0
   const phase = random() * 40,
@@ -78,7 +81,7 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
       s = pos.s,
       d = pos.d,
       t = ++ticks / 60
-    const front = track.locate(offset(a, a.base + (cfg.license === '2a' ? 0.9 : 1.2), 0), s).s
+    const front = track.locate(offset(a, a.base + car.front, 0), s).s
     const v = Math.round(Math.abs(a.v) * 3600000) / 1000000,
       red = signal(t, phase, 40)
     const section = sections.findLastIndex((q) => q.start <= s)
@@ -163,13 +166,13 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
       if (dx * dx + dy * dy > 36) continue
       const x = dx * Math.cos(a.yaw) + dy * Math.sin(a.yaw),
         y = dy * Math.cos(a.yaw) - dx * Math.sin(a.yaw)
-      if (x > -0.91 - post.r && x < a.base + (cfg.license === '2a' ? 0.9 : 1.2) + post.r && Math.abs(y) < 0.87 + post.r)
+      if (x > -car.rear - post.r && x < a.base + car.front + post.r && Math.abs(y) < (car.width / 2) + post.r)
         hit('dq_accident', post.name + ' 충돌', '구조물과 간격 유지')
     }
     if (inPark) {
-      for (const f of [-0.91, a.base + 1.2])
+      for (const f of [-car.rear, a.base + car.front])
         for (const side of [-1, 1]) {
-          const corner = track.locate(offset(a, f, side * 0.87), s)
+          const corner = track.locate(offset(a, f, side * (car.width / 2)), s)
           if (!inBay(track, corner.s, corner.d))
             state.notice = '차체가 선을 넘었습니다 · 바퀴 위치를 확인하세요'
         }
@@ -231,7 +234,7 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
     if (old <= end && s > end) {
       if (peak <= 20) hit('accel', peak.toFixed(1) + ' km/h', '20 km/h 초과')
       if (manual && !shifted) hit('dq_skip', '변속 누락', '앱 기준 2·3단 상향 변속')
-      if (v >= 20 || (manual && Number(c.gear) > 1)) state.notice = '감속과 저단 변속을 확인하세요'
+      if (v >= 20 || (manual && Number(c.gear) > 1)) state.notice = manual ? '감속과 저단 변속을 확인하세요' : '감속을 확인하세요'
     }
     if (old < track.length && s >= track.length && c.blinker !== 'right')
       hit('blinker', '종료 신호 없음', '우측')
@@ -252,7 +255,7 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
             ? `경사로 코칭 · 정지선까지 ${(stop[0] - front).toFixed(1)}m · 오르막에서 천천히 제동하세요`
             : !slopeDone
               ? `경사로 코칭 · 3초 정지 ${(Math.min(180, hold) / 60).toFixed(1)}/3.0초 · 밀림 ${(rollbackMax * 100).toFixed(0)}cm (허용 50cm)`
-              : `경사로 코칭 · 반클러치(35~65%)를 유지하며 출발 · 밀림 ${(rollbackMax * 100).toFixed(0)}cm`
+              : `경사로 코칭 · ${manual ? '반클러치(35~65%)를 유지하며 출발' : 'D에서 천천히 출발'} · 밀림 ${(rollbackMax * 100).toFixed(0)}cm`
           : s > bay.center - 18 && s < bay.center + 8.5
             ? !parked
               ? d < 2
@@ -264,7 +267,7 @@ export function skillJudge(track: Track, cfg: Config, items: TestItem[]) {
                   : `T자 3/4 확인선 후진 · 핸들을 0°로 풀고 확인선까지 ${(bay.aisle / 2 + bay.length - bay.confirm - d).toFixed(2)}m 더 후진하세요`
               : !braked
                 ? 'T자 4/4 확인 완료 · 완전히 멈춘 뒤 주차브레이크(P)를 체결하세요'
-                : 'T자 출차 · 주차브레이크 해제 → 1단 전진 → 모서리 통과 후 오른쪽으로 끝까지 감으세요'
+                : `T자 출차 · 주차브레이크 해제 → ${manual ? '1단' : 'D'} 전진 → 모서리 통과 후 오른쪽으로 끝까지 감으세요`
             : ''
     state.hint = !moving
       ? '좌측 방향지시등을 켜고 출발하세요'

@@ -16,7 +16,7 @@ it('자동 32 · 추정 22 · 제외 3', () => {
 // 노선마다 자동·수동, 그리고 돌발 상황 조합이 다른 주행 번호로 달린다.
 type Drive = { name: string; cfg: Partial<Config>; note: string }
 const drives: Drive[] = routes.flatMap((route, i) =>
-  (['1a', '1m'] as const).flatMap((license) =>
+  (['1a', '1m', '2a', '2m'] as const).flatMap((license) =>
     [688, 3, 41].map((seed) => ({ name: route.name, cfg: { route: i, license, seed }, note: license + ' ' + seed })),
   ),
 )
@@ -33,7 +33,7 @@ it.each(drives)('$name 노선 $note · 100점', ({ cfg }) => {
   expect(r.done, JSON.stringify(last)).toBe(true)
   if (!cfg.weather) expect(fast).toBeGreaterThan(400)
   if (cfg.dash) expect(met).toBeGreaterThan(0)
-  if (cfg.license === '1m' && !cfg.weather) expect([1, 2, 3].every((g) => gears.has(g))).toBe(true)
+  if ((cfg.license === '1m' || cfg.license === '2m') && !cfg.weather) expect([1, 2, 3].every((g) => gears.has(g))).toBe(true)
   expect(scoreMarks(marks(r.events), items)).toEqual({ score: 100, disqualified: false })
 })
 it('노선은 별표 25의 조건을 갖추고 서로 다르다', () => {

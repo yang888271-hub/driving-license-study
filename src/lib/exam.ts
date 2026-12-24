@@ -14,7 +14,8 @@ export const REAL_SLOTS: Record<QType, Slot> = {
 export const LICENSE: Record<License, { label: string; pass: number; manual: boolean }> = {
   '1m': { label: '1종 보통 (수동)', pass: 70, manual: true },
   '1a': { label: '1종 보통 (자동)', pass: 70, manual: false },
-  '2a': { label: '2종 보통', pass: 60, manual: false },
+  '2m': { label: '2종 보통 (수동)', pass: 60, manual: true },
+  '2a': { label: '2종 보통 (자동)', pass: 60, manual: false },
 }
 
 export function shuffle<T>(xs: readonly T[], rnd: () => number = Math.random): T[] {

@@ -41,10 +41,13 @@ it.each([
   [0.999, 'slope'],
   [1, 'dq_slope1m'],
 ] as const)('경사로 %f', (v, k) => expect(rollback(v)).toBe(k))
-it.each(courses.map((c, idx) => [c.name, c, idx] as const))('%s 수동 모범 주행 100점', (_, layout, route) => {
+const manualRuns = courses.flatMap((layout, route) =>
+  (['1m', '2m'] as const).map(license => ({ name: layout.name, layout, route, license })),
+)
+it.each(manualRuns)('$name $license 수동 모범 주행 100점', ({ layout, route, license }) => {
   const tr = skillTrack(layout)
-  const { state: r, judge } = skillJudge(tr, { ...config, route }, items)
-  const a = vehicle('1m'),
+  const { state: r, judge } = skillJudge(tr, { ...config, route, license }, items)
+  const a = vehicle(license),
     c = controls()
   c.ignition = 'start'
   c.seatbelt = true

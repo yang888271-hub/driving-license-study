@@ -1,8 +1,9 @@
-import { useState, type MouseEvent, type PointerEvent } from 'react'
+import { useEffect, useState, type MouseEvent, type PointerEvent } from 'react'
 import {
   ArrowBigLeft,
   ArrowBigRight,
   BatteryWarning,
+  Power,
   CircleAlert,
   CircleParking,
   DoorOpen,
@@ -95,6 +96,14 @@ function Dial({ max, step, red, unit, name, small }: { max: number; step: number
 }
 export function Cockpit({ manual, action }: { manual: boolean; action: (code: string) => void }) {
   const [menu, open] = useState('')
+  useEffect(() => {
+    if (!menu) return
+    const dismiss = (e: Event) => {
+      if (!(e.target instanceof Element && e.target.closest('.switches, .pedal'))) open('')
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [menu])
   // 두 번째 손가락은 브라우저가 click을 생략할 수 있다.
   function activate(run: () => void) {
     return {
@@ -231,10 +240,22 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
         .map(([key, name]) => (
           <div key={key} className={'pedal ' + key} data-input={key}>
             <i />
+            <kbd>{key === 'clutch' ? 'Space' : key === 'brake' ? 'S' : 'W'}</kbd>
             <b>{name}</b>
             <span />
           </div>
         ))}
+      <div className="starter" role="group" aria-label="출발 장치">
+        <button data-field="beltButton" aria-label="안전띠" title="안전띠 · B" {...activate(() => action('KeyB'))}>
+          <UserRoundX size={18} /><span>안전띠</span>
+        </button>
+        <button data-field="ignition" aria-label="시동" title="시동 · I" {...activate(() => action('KeyI'))}>
+          <Power size={19} /><span>시동</span>
+        </button>
+        <button data-field="parkButton" aria-label="주차브레이크" title="주차브레이크 · P" {...activate(() => action('KeyP'))}>
+          <CircleParking size={19} /><span>주차</span>
+        </button>
+      </div>
       <div className="switches">
         <button aria-label="왼쪽 방향지시등" data-field="left" {...activate(() => action('KeyQ'))}>
           <ArrowBigLeft />
@@ -253,7 +274,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
           기어
         </button>
         {menu && (
-          <div className={'popup ' + menu}>
+          <div className={'popup ' + menu} role="group" aria-label={menu === 'gear' ? '기어 선택' : '차량 장치'}>
             {menu === 'device'
               ? [
                   ['KeyB', '안전띠'],
@@ -277,6 +298,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
               : (manual ? ['R', 'N', '1', '2', '3', '4', '5'] : [...selectors]).map((g) => (
                   <button
                     key={g}
+                    data-shift={g}
                     {...activate(() => {
                       action(manual ? (g === 'R' ? 'KeyR' : 'Digit' + (g === 'N' ? 0 : g)) : 'select' + g)
                       open('')

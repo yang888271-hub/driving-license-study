@@ -1,3 +1,4 @@
+import { LICENSE } from '../../lib/exam'
 import type { ControlState, Vehicle } from './vehicle'
 export function tutorial() {
   let stage = 0,
@@ -9,7 +10,7 @@ export function tutorial() {
       return stage
     },
     advance(a: Vehicle, c: ControlState) {
-      const manual = a.license === '1m'
+      const manual = LICENSE[a.license].manual
       if (stage === 0 && c.seatbelt) stage++
       else if (stage === 1 && a.rpm && c.seatbelt) stage++
       else if (
@@ -38,7 +39,7 @@ export function tutorial() {
   }
 }
 export function instruction(a: Vehicle, c: ControlState, stage: number, locked: boolean) {
-  const manual = a.license === '1m'
+  const manual = LICENSE[a.license].manual
   if (stage === 6) return '조작 익히기 완료! 자유롭게 연습하세요.'
   if (stage === 4) return '핸들을 돌리세요 · A / D'
   if (stage === 5) return c.blinker === 'off' ? '방향지시등을 켜세요 · Q / E' : '방향지시등을 껐다 켜세요'

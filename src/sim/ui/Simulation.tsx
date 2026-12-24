@@ -1,3 +1,5 @@
+import { ExamCarPicker } from './ExamCarPicker'
+import { examCar, lastExamCar, rememberExamCar } from '../core/examCar'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../lib/db'
@@ -37,7 +39,7 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
   const [route, setRoute] = useState(0)
   const track = tracks[route]
   const { settings } = useData()
-  const [license, set] = useState(settings.licenseType)
+  const [license, set] = useState<License>(() => lastExamCar(settings.licenseType))
   const [mode, choose] = useState<Config['mode']>('practice')
   const [section, pick] = useState(-1)
   const [help, assist] = useState(true)
@@ -97,19 +99,11 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
             경로와 주행 안내 {help ? '켬' : '끔'}
           </button>
         )}
-        <select
-          aria-label="면허 종류"
-          className="field"
-          value={license}
-          onChange={(e) => set(e.target.value as License)}
-        >
-          {Object.entries(LICENSE).map(([id, it]) => (
-            <option key={id} value={id}>
-              {it.label}
-            </option>
-          ))}
-        </select>
-        <div className="flex gap-2">
+        <ExamCarPicker value={license} onChange={(id) => {
+          set(id)
+          rememberExamCar(settings.licenseType, id)
+        }} />
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" role="group" aria-label="날씨">
           {(Object.keys(WEATHER) as Weather[]).map((k) => (
             <button key={k} className="pick flex-1" aria-pressed={weather === k} onClick={() => forecast(k)}>
               {WEATHER[k]}
@@ -206,15 +200,16 @@ function Ready({ tracks, test }: { tracks: Track[]; test: TestKind }) {
             : track.sections.map((s) => s.label).join(' → ')}
         </p>
       </details>
-      <Connect key={license} manual={license === '1m'} />
+      <Connect key={license} manual={LICENSE[license].manual} />
       <section className="card grid gap-2 text-sm">
         <h2 className="h2">출발 전 확인</h2>
+        <b className="text-blue">{LICENSE[license].label} · {examCar(license).name}</b>
         <p>
           키보드와 터치를 함께 지원해요. 장치에서 안전띠와 시동을 조작하고, 기어를 선택한 뒤 주차브레이크를
           풀어 주세요.
         </p>
         <p>
-          {license === '1m'
+          {LICENSE[license].manual
             ? 'B 안전띠 → I 시동 → Space를 밟고 1단 → P 해제 → Space 놓기'
             : 'B 안전띠 → I 시동 → S를 밟고 ]로 D 선택 → P 해제'}
         </p>
@@ -337,7 +332,7 @@ function Result({ id, skills, roads }: { id: number; skills: Track[]; roads: Tra
               {disqualified ? '실격' : passed ? '합격' : '불합격'} · {log.course}
             </h2>
             <p>
-              {LICENSE[cfg.license].label} · {conditions(cfg)} · {Math.floor(summary.duration)}초 {log.memo}
+              {LICENSE[cfg.license].label} · {examCar(cfg.license).name} · {conditions(cfg)} · {Math.floor(summary.duration)}초 {log.memo}
             </p>
           </div>
         </div>

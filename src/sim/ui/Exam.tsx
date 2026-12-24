@@ -1,3 +1,4 @@
+import { examCar } from '../core/examCar'
 import { LICENSE } from '../../lib/exam'
 import type { Session } from '../session'
 
@@ -20,7 +21,7 @@ export function Boarding({ session: { cfg, track }, board }: { session: Session;
   const rows = [
     ['응시번호', number],
     ['종별', LICENSE[cfg.license].label],
-    ['차량', car],
+    ['차량', examCar(cfg.license).name + ' · ' + car],
     ['코스', track.route ? track.route.name + ' 노선' : '장내 ' + (track.data.name ?? '1코스')],
     ['날씨', conditions(cfg)],
   ]

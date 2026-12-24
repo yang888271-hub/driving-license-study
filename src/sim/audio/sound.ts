@@ -1,3 +1,4 @@
+import { LICENSE } from '../../lib/exam'
 import type { ControlState, Vehicle } from '../core/vehicle'
 
 export function say(text: string) {
@@ -175,7 +176,7 @@ export function sound() {
         door: c.doorClosed,
         park: c.parkingBrake,
         rpm: a.rpm,
-        gear: String(a.license === '1m' ? c.gear : c.selector),
+        gear: String(LICENSE[a.license].manual ? c.gear : c.selector),
         tick: c.hazard || c.blinker !== 'off' ? Math.floor(clock / 0.38) : -1,
         wipe: Math.floor(around.wiper * 2),
       }

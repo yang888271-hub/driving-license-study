@@ -1,3 +1,5 @@
+import { examCar } from '../core/examCar'
+import { LICENSE } from '../../lib/exam'
 import type { TestItem } from '../../lib/types'
 import type { Vehicle, ControlState } from '../core/vehicle'
 import { PACE } from '../core/condition'
@@ -26,7 +28,8 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[], world = 
     phase = rng(cfg.seed)() * 32 + track.route!.signalOffset
   const part = track.sections[cfg.section],
     start = part?.start ?? 0,
-    manual = cfg.license === '1m'
+    nose = examCar(cfg.license).front,
+    manual = LICENSE[cfg.license].manual
   const sim = world(track, cfg, phase)
   const state = {
     s: start,
@@ -96,7 +99,7 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[], world = 
     const env = sim.update(s, d, t, a.v, c.blinker)
     const v = Math.round(Math.abs(a.v) * 3600000) / 1000000,
       acc = (a.v - priorV) * 60,
-      front = s + a.base + (cfg.license === '2a' ? 0.9 : 1.2)
+      front = s + a.base + nose
     const section =
       cfg.section >= 0
         ? cfg.section
@@ -253,7 +256,7 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[], world = 
     if ((turn || crossing) && v > 20) hit(37, speed, '앱 기준 20 km/h 이하')
     if (crossing && still >= 12 && front <= map.crossing && front >= map.crossing - 5) stoppedAtCross = true
     // 일시정지 표지가 있는 신호 없는 교차로: 정지선 앞에서 서고, 가로지르는 차를 먼저 보낸다.
-    if (front > map.crossing && prev + a.base + (cfg.license === '2a' ? 0.9 : 1.2) <= map.crossing) {
+    if (front > map.crossing && prev + a.base + nose <= map.crossing) {
       if (!stoppedAtCross) hit(38, '미정지', '신호 없는 교차로 정지선 앞 일시정지')
       if (env.cross < 3) hit(42, '교차 차량 ' + env.cross.toFixed(1) + '초 앞 진입', '교차 차량 먼저')
     }
@@ -276,7 +279,7 @@ export function roadJudge(track: Track, cfg: Config, items: TestItem[], world = 
     if (ability >= 3) hit('dq_ability', ability + '회', '3회 미만')
     if (env.collision || s < lastStop - 1 || error > 7)
       hit('dq_danger', env.collision ? '충돌' : '후퇴·경로 이탈', '안전거리 확보')
-    if (red && front > light && prev + a.base + (cfg.license === '2a' ? 0.9 : 1.2) <= light)
+    if (red && front > light && prev + a.base + nose <= light)
       hit('dq_signal', '적색 진입', '정지선 앞 대기')
     if (env.pedestrian && going && env.actors.some((o) => o.kind === 'person' && !o.dash && o.s - s < 5 && o.s > s))
       hit('dq_pedestrian', '보행자 통행 방해', '횡단 완료까지 대기')

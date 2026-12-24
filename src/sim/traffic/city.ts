@@ -1,3 +1,4 @@
+import { examCar } from '../core/examCar'
 import { condition, PACE } from '../core/condition'
 import { stopping } from '../core/vehicle'
 import { signal, rng, type Config, type Track } from '../core/track'
@@ -24,6 +25,8 @@ export const situations = [
   '앞차 급정거 주의',
 ]
 export function traffic(track: Track, cfg: Config, phase: number) {
+  const { base, front, rear } = examCar(cfg.license)
+  const reach = base + front
   const map = track.city!,
     random = rng(cfg.seed)
   const selected = cfg.section === 6 ? [0] : cfg.section === 7 ? [1] : [0, 1, 2, 3]
@@ -85,13 +88,13 @@ export function traffic(track: Track, cfg: Config, phase: number) {
       const away = spot.s - s
       // 보이고 나서 1초 남짓 안에 끝까지 밟으면 아이 앞에 서고, 그대로 가면 부딪히는 때에 나온다.
       const need = playerV * 0.2 + stopping(playerV, condition(cfg, track, spot.s)) + 2.5
-      if (!spot.out && playerV > 1.5 && away > 6 && away < 3.84 + need + playerV * 0.9) spot.out = true
+      if (!spot.out && playerV > 1.5 && away > 6 && away < reach + need + playerV * 0.9) spot.out = true
       if (!spot.out) continue
       if (spot.d > 5.3) spot.d = Math.max(5.3, spot.d - 2.6 * dt)
       else {
         // 차 앞을 지날 때까지는 만나는 때에 맞춘 빠르기로, 그 뒤에는 뛰어서 건넌다.
         if (!spot.v) {
-          const meet = Math.max(3, away - 3.84) / Math.max(1.5, playerV) + 0.2
+          const meet = Math.max(3, away - reach) / Math.max(1.5, playerV) + 0.2
           spot.v = Math.min(3.2, Math.max(0.7, (5.3 - d) / meet))
         }
         spot.d -= (spot.d < d - 1.3 ? 2.6 : spot.v) * dt
@@ -111,7 +114,7 @@ export function traffic(track: Track, cfg: Config, phase: number) {
       crossers.length = 0
       beat = -1
     }
-    const held = inside(s, 3.84, 0.9) || cars.some((c) => inside(c.s, 2.2, 2.2))
+    const held = inside(s, reach, rear) || cars.some((c) => inside(c.s, 2.2, 2.2))
     for (const c of crossers) {
       // 교차로 안에 차가 있으면 들어가지 않고 기다린다.
       let gap = held ? ((c.cross > 0 ? -12.5 : 9) - c.d) * c.cross : Infinity
@@ -182,7 +185,7 @@ export function traffic(track: Track, cfg: Config, phase: number) {
         continue
       }
       // 정지선을 넘어 지나가는 차가 있으면 길가에서 기다렸다가 조금 빨리 건넌다.
-      if (time < 1.4 + late[index] && late[index] < 4 && s + 3.84 > u && s < u + 5) late[index] += dt
+      if (time < 1.4 + late[index] && late[index] < 4 && s + reach > u && s < u + 5) late[index] += dt
       const walked = (Math.max(0, time - 1 - late[index]) * 13.4) / (12 - late[index])
       for (let j = 0; j < 3; j++)
         actors.push({ kind: 'person', s: u + 2.4 + j * 0.6, d: -6 + walked - j * 0.6, v: 0, tone: j + index * 3 })
@@ -223,7 +226,7 @@ export function traffic(track: Track, cfg: Config, phase: number) {
     env.closing = 0
     env.pedestrian = env.crossTraffic = env.blocked = false
     // 길가에 세운 차와도 부딪힌다.
-    env.collision = !!track.vans?.some((v) => v - s > -3.4 && v - s < 6.4 && Math.abs(6.55 - d) < 1.75)
+    env.collision = !!track.vans?.some((v) => v - s > -rear - 2.5 && v - s < reach + 2.56 && Math.abs(6.55 - d) < 1.75)
     for (const actor of actors) {
       const delta = actor.s - s,
         lateral = Math.abs(actor.d - d),
@@ -231,19 +234,19 @@ export function traffic(track: Track, cfg: Config, phase: number) {
       if (actor.cross) {
         const left = (d - actor.d) * actor.cross
         if (left > -3.2 && left < 45) env.cross = Math.min(env.cross, Math.max(0, left - 3.2) / Math.max(4, actor.v))
-        if (delta > 0 && lateral < 3.3) env.front = Math.min(env.front, delta - 0.9 - 3.84)
-        if (delta > -1.8 && delta < 4.74 && lateral < 3.05) env.collision = true
+        if (delta > 0 && lateral < 3.3) env.front = Math.min(env.front, delta - 0.9 - reach)
+        if (delta > -rear - 0.9 && delta < reach + 0.9 && lateral < 3.05) env.collision = true
         continue
       }
       const half = ped ? 0.3 : actor.kind === 'bus' ? 3.8 : 2.2
-      if (delta > 0 && lateral < 1.85) env.front = Math.min(env.front, delta - half - 3.84)
+      if (delta > 0 && lateral < 1.85) env.front = Math.min(env.front, delta - half - reach)
       if (delta < 0 && actor.v > 0 && lateral < 3.6 && -delta < env.rear) {
         env.rear = -delta
         env.closing = actor.v - playerV
       }
       // 같은 차로 앞뒤에 붙은 차는 옆 간격으로 보지 않는다.
       if (Math.abs(delta) < 5 && !ped && lateral > 1) env.side = Math.min(env.side, lateral - 1.75)
-      if (delta >= -0.9 - half && delta < 3.84 + half && lateral < (ped ? 1.1 : 1.75)) env.collision = true
+      if (delta >= -rear - half && delta < reach + half && lateral < (ped ? 1.1 : 1.75)) env.collision = true
       if (ped && !actor.dash && delta > 0 && delta < 10 && Math.abs(actor.d) < 5.25) env.pedestrian = true
       if (actor.v < 0 && delta > 0 && delta < 18) env.crossTraffic = true
       if (!actor.v && !ped && delta > 0 && delta < 18 && lateral < 1.8) env.blocked = true

@@ -1,8 +1,9 @@
+import { examCar, lastExamCar, rememberExamCar } from '../core/examCar'
 import { useEffect, useRef, useState } from 'react'
 import { driver, type Session, type Replay } from '../session'
 import { sound } from '../audio/sound'
 import { go } from '../../ui/router'
-import { Pause } from 'lucide-react'
+import { Pause, Scan, PanelsTopLeft, View, CarFront } from 'lucide-react'
 import { LICENSE } from '../../lib/exam'
 import { Cockpit } from './Cockpit'
 import { Options, defaults, fullscreen } from './Options'
@@ -22,7 +23,8 @@ import './drive.css'
 
 export default function DevDrive({ session, replay }: { session?: Session; replay?: Replay }) {
   const { settings, criteria } = useData()
-  const [license, setLicense] = useState(session?.cfg.license ?? settings.licenseType)
+  const [license, setLicense] = useState(() => session?.cfg.license ?? lastExamCar(settings.licenseType))
+  const [focus, setFocus] = useState(false)
   const [top, overhead] = useState(false)
   const [playing, play] = useState(true)
   const [rate, setRate] = useState(1)
@@ -115,7 +117,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
     }
     const view = scene(canvas, run ? session?.track : undefined, {
       weather: session?.cfg.weather ?? 'clear',
-      sedan: license === '2a',
+      sedan: examCar(license).sedan,
       examiner: !!session?.track.city,
     })
     if (!view) {
@@ -131,6 +133,13 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       coach = field('coach'),
       grade = field('grade'),
       steer = field('steer')
+    function active(button: HTMLElement, enabled: boolean) {
+      const value = String(enabled)
+      if (button.getAttribute('aria-pressed') !== value) button.setAttribute('aria-pressed', value)
+    }
+    const ignition = field('ignition')
+    const beltButton = field('beltButton')
+    const parkButton = field('parkButton')
     const pedals = host.querySelectorAll<HTMLElement>('.pedal')
     const wheel = field('wheel'),
       grip = host.querySelector<SVGElement>('.grip')!,
@@ -386,7 +395,11 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       speed.textContent = (a.v * 3.6).toFixed(1)
       rpm.textContent = Math.round(a.rpm) + ' RPM'
       rpm.style.color = a.rpm >= 4000 ? '#ff8678' : ''
+      active(ignition, a.rpm > 0)
+      active(beltButton, c.seatbelt)
+      active(parkButton, c.parkingBrake)
       gear.textContent = String(manual ? c.gear : c.selector)
+      if (host.dataset.gear !== gear.textContent) host.dataset.gear = gear.textContent
       grade.textContent =
         (Math.tan(a.pitch) * 100).toFixed(1) + '%  ·  ' + (run?.state.s ?? a.x).toFixed(1) + ' m'
       if (flags?.help && !replay && a.v > 2)
@@ -398,8 +411,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
           (Math.abs(around!.wind) > 2 ? ' · 옆바람 ' + (around!.wind > 0 ? '→ ' : '← ') + Math.abs(around!.wind).toFixed(0) + ' m/s' : '')
       const angle = c.steer * (config.current.fast ? 180 : 540)
       steer.textContent = '조향 ' + Math.round(angle) + '°'
-      wheel.style.transform = 'rotate(' + angle + 'deg)'
-      grip.style.transform = 'rotate(' + (toggles.current.top ? angle : 26 * Math.tanh(angle / 38)) + 'deg)'
+      if (toggles.current.top) wheel.style.transform = grip.style.transform = 'rotate(' + angle + 'deg)'
       ;[Math.abs(a.v * 3.6) / 140, a.rpm / 6000].forEach((part, i) => {
         needles[i].style.transform = 'rotate(' + (-120 + 240 * Math.min(1, part)) + 'deg)'
       })
@@ -465,6 +477,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
                 ? run.flags.warning
                 : run.caption()
               : (stage >= 0 && stage < 6 ? stage + 1 + '/6  ' : '') + instruction(a, c, stage, keys.locked)
+      hint.classList.toggle('cruising', hint.textContent === '자유 주행')
       hint.hidden = !hint.textContent
       coach.textContent = flags?.coach ?? ''
       coach.hidden = !coach.textContent
@@ -532,6 +545,8 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       className={
         'drive' + (portrait ? (rotate ? ' rotated' : ' upright') : '') + (prefs.reduce ? ' reduced' : '')
       }
+      style={{ '--lift': Math.max(0, prefs.seat) * 1.55 + 'cqh' } as React.CSSProperties}
+      data-focus={focus && !top && !lesson && !replay}
       data-top={top}
       data-weather={session?.cfg.weather}
       data-exam={session?.cfg.mode === 'exam' && !replay}
@@ -564,12 +579,20 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
         </div>
         {lesson && <button onClick={finish}>건너뛰기</button>}
       </header>
+      {!top && !lesson && !replay && !walking && boarded && (
+        <button className="focusMode" aria-pressed={focus} aria-label={focus ? '조작 버튼 표시' : '시야 집중 모드'}
+          title={focus ? '조작 버튼 표시' : '시야 집중 모드 · 키보드 또는 패드로 조작'}
+          onClick={() => setFocus(!focus)}>
+          {focus ? <PanelsTopLeft size={18} /> : <Scan size={18} />}
+          {focus ? '버튼 표시' : '집중'}
+        </button>
+      )}
       <button className="pause" aria-label="일시정지 및 설정" onClick={toggle}>
         <Pause size={20} />
       </button>
       {session && !lesson && (replay || session.cfg.mode !== 'exam') && (
         <button className="overhead" onClick={() => overhead(!top)}>
-          {top ? '운전석' : '위에서'}
+          {top ? <CarFront size={17} /> : <View size={17} />} {top ? '운전석' : '위에서'}
         </button>
       )}
       {session?.cfg.mode === 'exam' && !replay && <Terminal session={session} />}
@@ -656,6 +679,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
           exit={session ? (replay ? replay.close : () => go('/sim?test=' + session.cfg.test)) : undefined}
           prefs={prefs}
           change={(opts) => {
+            if (top && (opts.seat !== prefs.seat || opts.fov !== prefs.fov)) overhead(false)
             config.current = opts
             setPrefs(opts)
             try {
@@ -665,7 +689,10 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
             }
           }}
           license={license}
-          choose={setLicense}
+          choose={(id) => {
+            setLicense(id)
+            rememberExamCar(settings.licenseType, id)
+          }}
           reset={reset.current}
           resume={toggle}
         />

@@ -79,7 +79,7 @@ export function drive(extra: Partial<Config> = {}) {
   const { state: r, judge, actors, env } = roadJudge(track, cfg, items)
   const a = Object.assign(vehicle(license), track.at(0)),
     c = controls(),
-    feet = license === '1m' ? manualFeet() : autoFeet
+    feet = (license === '1m' || license === '2m') ? manualFeet() : autoFeet
   const pace = PACE[cfg.weather ?? 'clear'] * (cfg.weather && cfg.weather !== 'clear' ? 0.95 : 1),
     most = cfg.weather === 'snow' ? 2.6 : 2.9
   c.ignition = 'start'
@@ -88,7 +88,7 @@ export function drive(extra: Partial<Config> = {}) {
   judge(a, c)
   c.ignition = 'on'
   c.parkingBrake = false
-  if (license === '1a') c.selector = 'D'
+  if (license === '1a' || license === '2a') c.selector = 'D'
   const head = { left: -Infinity, right: -Infinity }
   const gears = new Set<unknown>()
   // 차로 변경: 신호를 켠 자리(sign), 움직이기 시작한 자리(from), 선을 넘은 자리(over)
@@ -179,7 +179,7 @@ export function drive(extra: Partial<Config> = {}) {
     for (const o of actors) {
       if (o.kind === 'person' || o.cross || o.v < 0) continue
       if (Math.abs(o.d - r.d) > 1.9 && !(move?.from && Math.abs(o.d - move.to * 3.5) < 1.8)) continue
-      const gap = o.s - s - 3.84 - (o.kind === 'bus' ? 3.8 : 2.2)
+      const gap = o.s - s - (license.startsWith('2') ? 3.5 : 3.84) - (o.kind === 'bus' ? 3.8 : 2.2)
       if (gap > -3 && o.s > s) target = Math.min(target, Math.max(0, o.v * 0.95 + (gap - 3 - o.v * 1.5) * 0.5))
     }
     const kid = actors.find((o) => o.dash && o.d < 5.6 && o.d > r.d - 2.2 && o.s > s)
@@ -196,13 +196,13 @@ export function drive(extra: Partial<Config> = {}) {
     if (dodge > 42) {
       c.throttle = 0
       if (a.v > 0.35) c.brake = 1
-      if (license === '1m') c.clutch = 1
+      if (license === '1m' || license === '2m') c.clutch = 1
     }
     if (a.v > 1) gears.add(c.gear)
     if (end > 20) {
       c.ignition = 'off'
       c.parkingBrake = true
-      if (license === '1a') c.selector = 'P'
+      if (license === '1a' || license === '2a') c.selector = 'P'
       else shift(c, 1)
     }
     step(a, c, track.height, condition(cfg, track, s, t))

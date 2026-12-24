@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { quality } from './quality'
 import { course } from './course'
+import { instrumentPose } from './instruments'
+import { steering } from './steering'
 import { cabin } from './cabin'
 import { fogColor, panorama, randomSource } from './landscape'
 import { mirrors } from './mirrors'
@@ -83,6 +85,7 @@ export function scene(
   const rear = mirrors(renderer, world, canvas, mobile, layout.kit, sedan)
   const inside = cabin(sedan, options0.examiner)
   world.add(inside.root)
+  const controls = steering(weather, env.texture)
   const driver = canvas.parentElement!.querySelector<HTMLElement>('.driver')
   const glass = canvas.parentElement!.querySelector<HTMLElement>('.glass')
   let lastPose = ''
@@ -95,6 +98,7 @@ export function scene(
     orbitAngle: number | null = null
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
+    lastPose = ''
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
@@ -110,7 +114,7 @@ export function scene(
     draw(
       a: Vehicle,
       c: ControlState,
-      options: { left: number; right: number; fov: number; reduce: boolean },
+      options: { left: number; right: number; fov: number; reduce: boolean; seat: number; fast: boolean },
       run?: {
         t: number
         s?: number
@@ -157,6 +161,9 @@ export function scene(
       const rough =
         (Math.sin(a.x * 3.1 + a.y * 2.3) + Math.sin(a.x * 7.7 - a.y * 5.9) * 0.6) * Math.min(0.0042, speed * 0.00034)
       const jolt = Math.sin(clock * 38) * bump * 0.02
+      const seat = options.seat / 100
+      const sway = calm * roll * .002
+      const heave = calm * (dive * .00065 + rough * .38 + idle)
       const high = ground(a.x + a.base * cos, a.y + a.base * sin)
       camera.position.set(
         a.y + a.base * sin - 0.42 * cos,
@@ -172,6 +179,9 @@ export function scene(
         tilt = calm * roll * 0.0042
       inside.root.position.copy(camera.position)
       inside.root.rotation.set(a.pitch + lean * 0.6, -a.yaw, tilt * 0.6, 'YXZ')
+      camera.position.x += sway * cos
+      camera.position.z += sway * sin
+      camera.position.y += seat + heave
       camera.rotation.set(
         a.pitch - 0.075 + (c.gaze.pitch * Math.PI) / 180 + lean,
         -a.yaw - (c.gaze.yaw * Math.PI) / 180,
@@ -181,17 +191,28 @@ export function scene(
       const top = !!run?.top,
         walk = run?.walk ?? null
       // 시선이 이동할 때 운전대와 계기판도 실내와 같은 초점 거리로 투영한다.
-      if (driver) {
-        const yaw = T.MathUtils.degToRad(c.gaze.yaw)
-        const pitch = T.MathUtils.degToRad(c.gaze.pitch)
-        const focal = 50 / Math.tan(T.MathUtils.degToRad(fov / 2))
-        rear.look(top || walk ? 0 : yaw, top || walk ? 0 : pitch, focal / 50)
-        const pose = top || walk ? '' : Math.abs(yaw) > 1.38
-          ? 'translateX(-300%)'
-          : `translate(${-focal * Math.tan(yaw)}cqh,${focal * Math.tan(pitch)}cqh) skewY(${-yaw * 16}deg)`
+      const yaw = T.MathUtils.degToRad(c.gaze.yaw)
+      const pitch = T.MathUtils.degToRad(c.gaze.pitch)
+      const focal = 50 / Math.tan(T.MathUtils.degToRad(fov / 2))
+      rear.look(top || walk ? 0 : yaw, top || walk ? 0 : pitch, focal / 50)
+      if (driver && glass) {
+        const pose = [top, walk, yaw, pitch, focal, seat, sway.toFixed(4), heave.toFixed(4)].join('/')
         if (pose !== lastPose) {
-          driver.style.transform = lastPose = pose
-          if (glass) glass.style.transform = pose
+          lastPose = pose
+          const panel = instrumentPose(yaw, pitch, sway, seat + heave)
+          const away = 'translateX(-300%)'
+          driver.style.transform = top || walk ? '' : !panel ? away :
+            `translate(${panel.x}cqh,${panel.y}cqh) skewY(${panel.skew}deg) scale(${panel.scale})`
+          glass.style.setProperty('--seat-offset', ((seat + heave) * 198).toFixed(2) + 'cqh')
+          glass.style.transform = top || walk ? '' : Math.abs(yaw) > 1.28 ? away :
+            `translate(${-focal * Math.tan(yaw)}cqh,${focal * (Math.tan(pitch) + seat)}cqh)`
+          if (rain || flakes) {
+            // 앞유리 윗단과 운전석 쪽 기둥 안쪽에서만 물방울을 그린다.
+            const topEdge = Math.max(0, 50 - focal * (.43 - seat * 1.42))
+            const side = 50 - (.60 * focal) / camera.aspect
+            glass.style.setProperty('--roof', topEdge + 'cqh')
+            glass.style.setProperty('--post', side + '%')
+          }
         }
       }
       layout.update(a, c, run?.t ?? clock, run?.phase ?? 0, run?.help ?? false, run?.actors)
@@ -265,6 +286,10 @@ export function scene(
       inside.root.visible = !top && !walk
       rear.body(a, floor, top || !!walk)
       renderer.render(world, camera)
+      if (!walk && !top) {
+        const angle = c.steer * Math.PI * (options.fast ? 1 : 3)
+        controls.draw(renderer, camera.aspect, yaw, pitch, angle, a.yaw, enclosed, seat, sway, heave)
+      }
       if (!walk) rear.composite()
       canvas.dataset.drawCalls = String(renderer.info.render.calls)
       canvas.dataset.mirrorCalls = String(behind)
@@ -272,6 +297,7 @@ export function scene(
     },
     dispose() {
       layout.dispose()
+      controls.dispose()
       inside.dispose()
       shade.material.dispose()
       rear.dispose()

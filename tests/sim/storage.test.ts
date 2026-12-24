@@ -30,7 +30,7 @@ it('버전 1 기록과 백업을 유지하고 영상은 최근 20회만 보관',
       {
         events: [],
         cfg: {
-          license: '1a',
+          license: i === 20 ? '2m' : '1a',
           mode: 'exam',
           section: -1,
           test: 'skill',
@@ -50,6 +50,8 @@ it('버전 1 기록과 백업을 유지하고 영상은 최근 20회만 보관',
   expect(await db.logs.count()).toBe(22)
   expect(await db.simRuns.count()).toBe(20)
   expect(await db.simRuns.get(1)).toBeUndefined()
-  expect((await exportAll()).data.simRuns).toEqual([])
+  const restored = parseBackup(JSON.stringify(await exportAll()))
+  expect(restored.data.simRuns).toEqual([])
+  expect(restored.data.logs.at(-1)).toMatchObject({ summary: { cfg: { license: '2m' } } })
   expect(() => parseBackup(JSON.stringify({ ...backup, data }))).toThrow()
 })

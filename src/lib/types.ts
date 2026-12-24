@@ -35,7 +35,7 @@ export interface PracticeLog {
   id?: number; test: TestKind; date: string; course: string; marks: Mark[]; score: number; disqualified: boolean; memo: string; createdAt: number
 }
 
-export type License = '1m' | '1a' | '2a'
+export type License = '1m' | '1a' | '2a' | '2m'
 export interface Slot { count: number; points: number }
 export interface Settings {
   licenseType: License
