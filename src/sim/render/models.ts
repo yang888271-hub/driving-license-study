@@ -23,6 +23,7 @@ function colored(geo: T.BufferGeometry, color: number, shade = true) {
     out[i * 3 + 2] = Math.min(1, base[2] * ao)
   }
   g.setAttribute('color', new T.BufferAttribute(out, 3))
+  g.setAttribute('axle', new T.BufferAttribute(new Float32Array(pos.count * 2), 2))
   return g
 }
 /** 옆모습을 폭만큼 밀어낸다. 앞은 -Z, 오른쪽은 +X. belt 위는 안쪽으로 좁힌다. */
@@ -49,6 +50,11 @@ function box(x: number, y: number, z: number, w: number, h: number, l: number, c
   g.translate(x, y, z)
   return colored(g, color)
 }
+function rotating(g: T.BufferGeometry, r: number, z: number) {
+  const axis = g.attributes.axle
+  for (let i = 0; i < axis.count; i++) axis.setXY(i, r, z)
+  return g
+}
 function wheels(front: number, rear: number, half: number, r = 0.33, wide = 0.2) {
   return [front, rear].flatMap((z) =>
     [-1, 1].flatMap((side) => {
@@ -60,7 +66,7 @@ function wheels(front: number, rear: number, half: number, r = 0.33, wide = 0.2)
         const s = new T.BoxGeometry(wide + 0.024, r * 1.12, r * 0.13)
         s.rotateX((k * Math.PI) / 5)
         s.translate(side * half, r, z)
-        return colored(s, 0xc3c9d0, false)
+        return rotating(colored(s, 0xc3c9d0, false), r, z)
       })
       return [
         ...[
@@ -72,7 +78,7 @@ function wheels(front: number, rear: number, half: number, r = 0.33, wide = 0.2)
           const geo = g as T.BufferGeometry
           geo.rotateZ(Math.PI / 2)
           geo.translate(side * half, r, z)
-          return colored(geo, c as number, false)
+          return rotating(colored(geo, c as number, false), r, z)
         }),
         ...spokes,
       ]
@@ -127,6 +133,16 @@ function car(suv: boolean): Parts {
     [suv ? -1.6 : -0.75, 1.45 + h * 1.3],
     [suv ? -1.74 : -1.02, 1.37 + h * 1.3],
   ])
+  // 양 모서리를 안으로 모아 보닛과 범퍼가 차체 옆면까지 둥글게 이어지도록 한다.
+  const shell = hull(body, 1.8, 0xffffff, 0.7, 0.08, 0.1)
+  const vertices = shell.attributes.position
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i),
+      z = vertices.getZ(i)
+    vertices.setZ(i, z - Math.sign(z) * Math.max(0, Math.abs(z) - 1.92) * 0.27 * x * x)
+    vertices.setX(i, x * (1 - 0.15 * Math.max(0, Math.abs(z) - 1.8)))
+  }
+  shell.computeVertexNormals()
   const pillar = (z: number, lean: number) =>
     [-1, 1].map((side) => {
       const g = new T.BoxGeometry(0.05, 0.5 + h * 0.3, 0.1)
@@ -138,9 +154,16 @@ function car(suv: boolean): Parts {
   return {
     length: 4.62,
     paint: mergeGeometries([
-      hull(body, 1.8, 0xffffff, 0.7, 0.08, 0.07),
+      shell,
       hull(roof, 1.42, 0xffffff, 9, 0, 0.03),
       ...pillar(0.35, 0.02),
+      ...[-1, 1].map((side) => {
+        const g = new T.BoxGeometry(0.062, 0.91, 0.071)
+        g.rotateX(1.02 - h * 0.25)
+        g.rotateZ(side * 0.22)
+        g.translate(side * 0.737, 1.16 + h * 1.16, -0.6)
+        return colored(g, 0xffffff)
+      }),
       ...pillar(suv ? 1.55 : 1.28, suv ? 0.5 : 0.95),
       ...[-1, 1].map((side) => box(side * 0.98, 0.98 + h, -0.72, 0.16, 0.13, 0.1, 0xffffff)),
     ]),
@@ -153,17 +176,33 @@ function car(suv: boolean): Parts {
       box(0, 0.36 + h * 0.5, 2.28, 1.38, 0.12, 0.07, TRIM),
       box(0.46, 0.31 + h * 0.4, 2.31, 0.12, 0.06, 0.08, 0xadb5bd),
       box(0, 1.44 + h * 1.3, suv ? 1.15 : 0.68, 0.04, 0.09, 0.16, TRIM),
-      ...lamps(2.35, 2.29, 0.66, 0.69 + h),
-      ...Array.from({length:4},(_,i)=>box(0,.56+h+i*.032,-2.354,.9,.011,.014,0x606970)),
-      ...[-1,1].flatMap(side=>[
-        box(side*.68,.675+h,-2.326,.405,.195,.046,0x141c25),
-        box(side*.675,.743+h,-2.388,.326,.022,.012,0xe3f8ff),
-        box(side*.56,.67+h,-2.388,.075,.063,.012,0x6c7b85),
-        box(side*.72,.42+h*.6,-2.319,.144,.055,.032,0x485363),
-        box(side*.625,.354+h*.5,-2.341,.24,.022,.028,0x9ea9b4),
+      box(0, 0.651 + h, -2.356, 0.89, 0.24, 0.035, 0x101419),
+      box(0, 0.683 + h, -2.384, 0.112, 0.065, 0.022, 0x9faeb9),
+      box(0, 0.68 + h, -2.4, 0.078, 0.032, 0.012, TRIM),
+      box(0, 0.753 + h, 2.338, 1.52, 0.055, 0.026, 0x72151e),
+      box(0, 0.804 + h, 2.34, 1.32, 0.018, 0.022, 0xcbd4da),
+      box(0, 1.345 + 1.3 * h, suv ? 1.71 : 1.01, 0.38, 0.03, 0.055, 0xa82021),
+      ...[-1, 1].flatMap((side) => [
+        box(side * 0.64, 0.74 + h, 2.334, 0.35, 0.137, 0.058, 0x94111b),
+        box(side * 0.64, 0.777 + h, 2.368, 0.335, 0.032, 0.014, 0xff4437),
+        box(side * 0.61, 0.716 + h, 2.37, 0.15, 0.026, 0.014, 0xe6e6d9),
+        box(side * 0.595, 0.692 + h, -2.363, 0.105, 0.073, 0.022, 0xc1d4e0),
+        box(side * 0.747, 0.692 + h, -2.363, 0.103, 0.073, 0.022, 0x93abbe),
+        box(side * 0.794, 0.661 + h, -2.368, 0.029, 0.087, 0.019, 0xffe8ba),
+        box(side * 0.63, 0.437 + h * 0.6, -2.322, 0.284, 0.118, 0.041, TRIM),
+        box(side * 0.62, 0.354 + h * 0.5, 2.296, 0.204, 0.034, 0.035, 0xc42a22),
+        ...(suv ? [box(side * 0.59, 1.792, 0, 0.05, 0.056, 2.1, 0x535962)] : []),
       ]),
-      plate(-2.345, 0.46 + h * 0.7),
-      plate(2.325, 0.64 + h),
+      ...Array.from({ length: 4 }, (_, i) => box(0, 0.56 + h + i * 0.032, -2.377, 0.9, 0.011, 0.014, 0x606970)),
+      ...[-1, 1].flatMap((side) => [
+        box(side * 0.648, 0.692 + h, -2.313, 0.38, 0.156, 0.046, 0x141c25),
+        box(side * 0.675, 0.743 + h, -2.388, 0.326, 0.022, 0.012, 0xe3f8ff),
+        box(side * 0.56, 0.67 + h, -2.388, 0.075, 0.063, 0.012, 0x6c7b85),
+        box(side * 0.72, 0.42 + h * 0.6, -2.319, 0.144, 0.055, 0.032, 0x485363),
+        box(side * 0.625, 0.354 + h * 0.5, -2.341, 0.24, 0.022, 0.028, 0x9ea9b4),
+      ]),
+      plate(-2.39, 0.46 + h * 0.7),
+      plate(2.375, 0.64 + h),
       ...[-1, 1].flatMap((side) => [
         // 문 이음매, 크롬 몰딩, 손잡이
         box(side * 0.905, 0.62 + h, -0.42, 0.012, 0.5, 0.012, TRIM),
@@ -279,6 +318,23 @@ function van(bus: boolean): Parts {
     paint: hull(body, wide, 0xffffff, 1.5, 0.05, 0.06),
     rest: mergeGeometries([
       ...strips,
+      box(0, bus ? 1.92 : 1.64, half + 0.066, wide - 0.26, bus ? 0.74 : 0.54, 0.04, GLASS),
+      box(0, 1.13, half + 0.072, wide - 0.16, 0.062, 0.033, TRIM),
+      ...[-1, 1].flatMap((side) => [
+        box(side * (wide / 2 + 0.104), 1.69, -half + 0.47, 0.17, 0.32, 0.1, TRIM),
+        box((side * wide) / 2, 1.61, -half + 0.49, 0.24, 0.035, 0.038, TRIM),
+        ...Array.from({ length: bus ? 6 : 2 }, (_, i) =>
+          box(
+            side * (wide / 2 + 0.02),
+            bus ? 1.92 : 1.57,
+            i - (bus ? 2.5 : 1.4),
+            0.036,
+            bus ? 0.74 : 0.49,
+            0.064,
+            TRIM,
+          ),
+        ),
+      ]),
       ...lamps(half + 0.03, half + 0.02, wide / 2 - 0.25, 0.8),
       box(0, 0.42, 0, wide - 0.2, 0.14, half * 2 - 0.1, TRIM),
       plate(-half - 0.07, 0.55),
@@ -292,7 +348,7 @@ function bike(): Parts {
     const g = new T.CylinderGeometry(r, r, w, 18)
     g.rotateZ(Math.PI / 2)
     g.translate(0, 0.3, z)
-    return colored(g, color)
+    return rotating(colored(g, color), 0.3, z)
   }
   const limb = (x: number, y: number, z: number, len: number, r: number, lean: number, color: number) => {
     const g = new T.CapsuleGeometry(r, len, 3, 8)
@@ -304,7 +360,10 @@ function bike(): Parts {
   helmet.translate(0, 1.6, -0.12)
   return {
     length: 2,
-    paint: mergeGeometries([box(0, 0.72, -0.2, 0.3, 0.26, 0.55, 0xffffff), box(0, 0.62, -0.62, 0.2, 0.4, 0.12, 0xffffff)]),
+    paint: mergeGeometries([
+      box(0, 0.72, -0.2, 0.3, 0.26, 0.55, 0xffffff),
+      box(0, 0.62, -0.62, 0.2, 0.4, 0.12, 0xffffff),
+    ]),
     rest: mergeGeometries([
       cyl(0.3, 0.13, -0.68, RUBBER),
       cyl(0.3, 0.15, 0.66, RUBBER),
@@ -349,13 +408,51 @@ export function models() {
         '#include <color_vertex>',
         '#include <color_vertex>\nvTinted = tinted;\nvColor.rgb = mix(color.rgb, vColor.rgb, tinted);',
       )
+    // 이동 거리를 반지름으로 나눠 바퀴만 회전시킨다. 정차·재생 시에도 시간에 의존하지 않는다.
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        #ifdef USE_INSTANCING
+          attribute vec2 axle;
+          attribute float travel;
+        #endif`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        #ifdef USE_INSTANCING
+          mat2 spin=mat2(1.);
+          if(axle.x>0.){
+            float phase=-travel/axle.x;
+            spin=mat2(cos(phase),sin(phase),-sin(phase),cos(phase));
+            objectNormal.yz=spin*objectNormal.yz;
+          }
+        #endif`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          if(axle.x>0.)transformed.yz=axle+spin*(transformed.yz-axle);
+        #endif`,
+      )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vTinted;')
-      .replace('#include <opaque_fragment>',`
-        float glass=(1.-vTinted)*smoothstep(.006,.011,vColor.b-vColor.r);
+      .replace(
+        '#include <opaque_fragment>',
+        `
+        float glass=(1.-vTinted)*smoothstep(.006,.011,vColor.b-vColor.r)*(1.-smoothstep(.026,.06,vColor.b));
         float fresnel=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
-        outgoingLight+=glass*(.055+.36*fresnel)*vec3(.43,.63,.83);
-        #include <opaque_fragment>`)
+        vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+        float skyline=floor(atan(reflected.x,reflected.z)*16.);
+        float roof=.18+.33*fract(sin(skyline*27.1)*437.38);
+        float sky=smoothstep(roof-.035,roof+.035,reflected.y);
+        vec3 sheen=vec3(.51,.71,.94)*(.014+.052*sky+.12*fresnel);
+        outgoingLight=mix(outgoingLight, min(outgoingLight*.33,vec3(.082)) + sheen,glass);
+        outgoingLight+=vTinted*(.01+.12*fresnel)*sky*vec3(.71,.82,1.);
+        #include <opaque_fragment>`,
+      )
       .replace(
         '#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.6, 0.2, vTinted);',

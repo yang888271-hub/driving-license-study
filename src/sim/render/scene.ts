@@ -1,3 +1,4 @@
+import { reflectedLayer } from './reflections'
 import * as T from 'three'
 import { quality } from './quality'
 import { course } from './course'
@@ -48,7 +49,7 @@ export function scene(
   const camera = new T.PerspectiveCamera(55, 1, 0.06, mobile ? 350 : 430)
   camera.layers.enable(1)
   const sun = new T.DirectionalLight(look.tint, look.sun),
-    toSun = weather === 'sunset' ? new T.Vector3(-8.5, 13, -80) : new T.Vector3(-58, 48, -36)
+    toSun = weather === 'sunset' ? new T.Vector3(-8.5, 13, -80) : new T.Vector3(-48, 70, -35)
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
   sun.shadow.bias = -0.0006
@@ -59,6 +60,7 @@ export function scene(
   const hemi = new T.HemisphereLight(look.top, look.low, look.sky)
   world.add(sun, sun.target, hemi)
   const sky = panorama(weather, mobile)
+  sky.layers.enable(reflectedLayer)
   world.add(sky)
   // 차체와 유리, 젖은 길에 하늘이 비치게 한다.
   const pmrem = new T.PMREMGenerator(renderer),
@@ -291,9 +293,11 @@ export function scene(
       inside.root.visible = false
       if (!walk && (tier < 3 || frame++ % 2 === 0)) rear.draw(a, floor, options.left, options.right)
       const behind = renderer.info.render.calls
+      layout.reflection?.draw(renderer,world,camera,!top && !walk && tier===0 && enclosed===0)
       inside.root.visible = !top && !walk
       rear.body(a, floor, top || !!walk)
       renderer.render(world, camera)
+      layout.reflection?.reset()
       if (!walk && !top) {
         const angle = c.steer * Math.PI * (options.fast ? 1 : 3)
         controls.draw(renderer, camera.aspect, yaw, pitch, angle, a.yaw, enclosed, seat, sway, heave, c, speed, options.reduce ? 1 : 1 - Math.exp(-dt * 24))

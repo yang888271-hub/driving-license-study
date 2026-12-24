@@ -31,7 +31,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     lit = night || dusk,
     snow = weather === 'snow'
   const ground = (p: { x: number; y: number }) => track.height(p.x, p.y)
-  const skin = surfaces(weather,!!track.city),
+  const skin = surfaces(weather,!!track.city,mobile),
     flora = plants(mobile, snow),
     cube = new T.BoxGeometry(),
     tube = new T.CylinderGeometry(0.5, 0.5, 1, 10),
@@ -73,7 +73,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     fleet.contact.fixed(p,floor+.002,1.35,1.25,.56)
     const spin = random() * 6.3,
       hue = new T.Color().setHSL(0.2 + random() * 0.07, 0.24, 0.72 + random() * 0.16).getHex()
-    const scale = [size * (tall ? 1.05 : 1.18), size, size * (tall ? 1.05 : 1.18)]
+    const scale = [size * (tall ? 1.23 : 1.36), size, size * (tall ? 1.23 : 1.36)]
     put(tall ? flora.tall : flora.round[random() > 0.5 ? 1 : 0], flora.leaves, p, 0, scale, hue, true, 0, spin)
     put(flora.trunk, flora.bark, p, 0, scale, 0x5d4c3d, true, 0, spin)
   }
@@ -307,7 +307,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   world.add(land)
 
   const block = buildings(world, weather, mobile, cell)
-  const fleet = trafficView(world, track, weather, mobile)
+  const fleet = trafficView(world, track, weather, mobile, halo)
   const extras: Extra[] = [],
     crowd: Person[] = []
   let loop: ReturnType<typeof path> | null = null
@@ -405,12 +405,26 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
         const sides = narrow ? [1] : [1, -1]
         for (const side of sides) {
           const edge = side > 0 ? 0 : -3.5
-          if (n % 4 === 1) {
+          // 연석 배수구, 보행 유도 블록과 도로 보수 흔적
+          strip(edge+side*8.12,.31,0xd3ae61,.135,.008)
+          if(n%4===2){
+            const drain=at(mid,edge+side*5.415)
+            box(drain,.19,.84,0x24272a,.008,.012)
+            for(let i=-4;i<=4;i++)
+              box(offset(drain,i*.085,0),.19,.027,0x737577,.017,.008)
+          }
+          if(!snow&&n%11===(side===1?2:6)){
+            const lid=at(mid,edge+side*3.26)
+            put(tube,skin.materials.plain,lid,.006,[.74,.009,.74],0x292a2c)
+            put(tube,skin.materials.plain,lid,.013,[.66,.008,.66],0x525257)
+            for(let i=-3;i<=3;i++)box(offset(lid,i*.07,0),.48-i*i*.018,.023,0x35353a,.019,.005)
+          }
+          if (n % 3 === (side>0?1:0)) {
             const bed=at(mid,edge+side*6.92)
             box(bed,1.45,3.6,0x463932,.139,.024)
             for(const r of [-.77,.77]) box(offset(bed,0,r),.09,3.76,concrete,.18,.14)
             for(const f of [-1.84,1.84])box(offset(bed,f,0),1.61,.09,concrete,.18,.14)
-            tree(bed,6.7+random()*2.1,n%8===5)
+            tree(bed,7.3+random()*3.4,n%12===5)
             for(const f of [-1.17,1.17])put(flora.far,flora.leaves,offset(bed,f,0),-.39,[1.78,1.22,1.52],0xafcb78,false,0,mid+f)
           }
           if (n % 8 === 3) streetlight(at(mid, edge + side * 6.1), side)
@@ -435,6 +449,18 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
               fleet.contact.fixed(front,.15,4.2,long*1.22,.52)
               box(front,.92,long,0x373b42,4.19,.22)
               for(let f=-long/2;f<=long/2;f+=long/4)box(offset(front,f,side*.18),.35,.36,0x555b61,2.05,4.1)
+              // 모서리 기둥과 층별 차양을 입체적으로 돌출한다.
+              const glazed=style==='glass'
+              const rim=glazed?0x495463:style==='brick'?0xc6b5a1:0xd8d3c5
+              for(let i=1;i<=floors;i++){
+                const ledge=offset(front,0,side*.17)
+                box(ledge,glazed?.33:.48,long+.18,rim,4.1+i*3.2,i===floors?.34:.13)
+              }
+              for(let i=0;i<=4;i++){
+                const rib=offset(front,(i/4-.5)*(long-.26),side*.22)
+                box(rib,.33,i===0||i===4?.35:.14,rim,4.1+floors*1.6,floors*3.2)
+              }
+              box(offset(front,0,-side*.51),.12,long,0xf1dcc1,4.06,.055)
               block.shops(p, -side * (deep / 2), long - 0.8, Math.floor(random() * 8))
             }
           }
@@ -443,6 +469,41 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
             if (vacant(p, q, 13, 46)) block.block(p, 13, 46, 48 + Math.floor(random() * 5) * 6.4, 'apartment')
           }
         }
+      }
+    }
+    // 출발 지점의 뒤쪽도 거울에서 보이는 거리까지 도로와 인도를 연결한다.
+    for(const side of [-1,1]){
+      const edge=side>0?0:-3.5
+      box(at(-70,edge+side*5.25),.14,140,white)
+      box(at(-70,edge+side*5.62),.2,140,concrete,.05,.2)
+      box(at(-70,edge+side*7.7),4,140,0xa9a49c,.03,.2)
+      for(let i=0;i<14;i++){
+        const s=-5-i*10
+        box(at(s,edge+side*1.75),.12,5,white)
+        if(i%2===0)tree(at(s,edge+side*6.92),7.2+i*.12)
+        else streetlight(at(s,edge+side*6.1),side)
+        if(i%3===1){
+          const p=at(s,edge+side*16.4)
+          if(vacant(p,track.parts[0],12,25)){
+            block.block(p,12,25,16.9+i*.8,i%2?'glass':'brick')
+            block.shops(p,-side*6,24,i)
+          }
+        }
+      }
+    }
+    // 출발선 양편의 작은 녹지. 시험 구간과 겹치는 코스에는 배치하지 않는다.
+    for(const side of [-1,1]){
+      const edge=side>0?0:-3.5
+      const plaza=at(9,edge+side*15)
+      if(!vacant(plaza,track.parts[0],10,24))continue
+      box(plaza,10,24,0xa9a49c,.03,.2)
+      for(const f of [-8,0,8]){
+        const planter=offset(plaza,f,-side*3.4)
+        box(planter,2.4,6,concrete,.29,.34)
+        box(planter,2.1,5.7,0x42372e,.46,.05)
+        tree(planter,8+side+f*.12)
+        for(const j of [-2,-1,1,2])
+          put(flora.far,flora.leaves,offset(planter,j,0),.03,[2.1,1.52,1.9],j===-1?0xe9ab68:0x98b461,false,0,j)
       }
     }
     box(at(-70, -1.75), 14.4, 140, asphalt, -0.06, 0.12)
@@ -748,6 +809,7 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
   const near: Person[] = []
   return {
     kit: fleet.kit,
+    reflection:skin.reflection,
     update(a: Vehicle, c: ControlState, time: number, phase: number, help: boolean, actors: Actor[] = []) {
       const cars = city ? extras.filter((e) => Math.hypot(e.at.x - a.x, e.at.y - a.y) < 220) : [...extras]
       if (loop) {

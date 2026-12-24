@@ -1,3 +1,4 @@
+import { roadReflection, reflectedLayer } from './reflections'
 import * as T from 'three'
 import { noise, randomSource } from './landscape'
 import type { Weather } from '../core/track'
@@ -37,7 +38,7 @@ function detail(kind: 'asphalt' | 'grass' | 'concrete' | 'paving') {
         let tone = 128
         if (kind === 'asphalt') {
           // 골재 알갱이와 가는 균열
-          tone += r * 62 + f * 34 + m * 14 + b * 26
+          tone += r * 78 + f * 39 + m * 16 + b * 23
           if (random() > 0.985) tone += 46
           if (Math.abs(mid(u, v) - 0.5) < 0.006 && b > 0.12) tone -= 42
         } else if (kind === 'grass') tone += r * 52 + f * 78 + m * 46 + b * 30
@@ -64,6 +65,7 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
   wear = 0,
   wet = false,
   laneWidth = 0,
+  reflection?: ReturnType<typeof roadReflection>,
 ) {
   const isStd = material instanceof T.MeshStandardMaterial
   material.onBeforeCompile = (shader) => {
@@ -103,9 +105,16 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
         polish=(1.0-smoothstep(.04,.46,path))*smoothstep(2.9,3.4,vStrip.y);
         float grit=texture2D(detailMap2,groundUv*.86).r;
         float verge=1.0-smoothstep(.0,.58,margin);
-        diffuseColor.rgb*=mix(vec3(.73,.78,.84),vec3(.53,.56,.59),polish)*
+        diffuseColor.rgb*=mix(vec3(.67,.69,.71),vec3(.47,.48,.49),polish)*
           (.92+(grit-.5)*.43+(drift-.5)*1.14);
-        diffuseColor.rgb*=1.0-verge*.36;
+        // 도로 포장 이음선은 멀리서 깜빡이지 않도록 픽셀 폭에 맞춰 희미해진다.
+        float footprint=max(.006,fwidth(vStrip.x));
+        float joint=abs(lane-1.63+.17*(far-.5)+.052*(grit-.5));
+        float tar=(1.-smoothstep(.008,.021+footprint,joint))*min(1.,.022/footprint);
+        float repairMask=texture2D(detailMap2,groundUv*vec2(.042,.016)).r;
+        float chips=smoothstep(.56,.62,repairMask+(grit-.5)*.19);
+        diffuseColor.rgb*=1.-verge*.36-tar*.44*smoothstep(.42,.54,drift)-chips*.18;
+        diffuseColor.rgb*=1.+(grit-.5)*.18;
         diffuseColor.rgb+=vec3(.018,.014,.009)*smoothstep(.32,.82,grit)*verge;
         `
             : ''
@@ -133,12 +142,14 @@ function ground<M extends T.MeshStandardMaterial | T.MeshLambertMaterial>(
         )
     }
     shader.fragmentShader = frag
+    reflection?.attach(shader)
   }
   material.customProgramCacheKey = () => `ground-${laneWidth}-${scale}-${wear}-${wet}-${isStd}`
   return material
 }
 export type Surface = 'asphalt' | 'grass' | 'concrete' | 'paving' | 'paint' | 'plain'
-export function surfaces(weather: Weather, city = false) {
+export function surfaces(weather: Weather, city = false, mobile = false) {
+  const reflection = city && weather === 'rain' ? roadReflection(mobile) : undefined
   const wet = weather === 'rain',
     snow = weather === 'snow'
   // 눈이 쌓인 면은 원래 색보다 밝게 한다.
@@ -163,6 +174,7 @@ export function surfaces(weather: Weather, city = false) {
       0,
       wet,
       city ? 3.5 : 3,
+      reflection,
     ),
     grass: ground(new T.MeshLambertMaterial({ color: wet ? 0xaab4a2 : 0xffffff }), maps.grass, 0.31),
     concrete: ground(new T.MeshLambertMaterial(), maps.concrete, 0.36),
@@ -187,7 +199,9 @@ export function surfaces(weather: Weather, city = false) {
   }
   return {
     materials,
+    reflection,
     dispose() {
+      reflection?.dispose()
       for (const m of Object.values(maps)) m.dispose()
       for (const m of Object.values(materials)) m.dispose()
     },
@@ -213,6 +227,7 @@ export function batcher(world: T.Scene) {
           mesh.setMatrixAt(i, m)
           mesh.setColorAt(i, c)
         })
+        if (mat instanceof T.MeshLambertMaterial && mat.map && cast) mesh.layers.enable(reflectedLayer)
         mesh.castShadow = cast
         mesh.receiveShadow = true
         world.add(mesh)

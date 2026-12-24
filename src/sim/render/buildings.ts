@@ -1,3 +1,4 @@
+import { reflectedLayer } from './reflections'
 import * as T from 'three'
 import { offset, type Point, type Weather } from '../core/track'
 import { randomSource } from './landscape'
@@ -137,21 +138,46 @@ function shopFront(lit: boolean) {
       ctx.fillRect(x, 0, 256, 256)
       ctx.fillStyle = color
       ctx.fillRect(x + 4, 6, 248, 72)
+      ctx.fillStyle = '#16253750'
+      ctx.fillRect(x + 4, 6, 248, 72)
+      ctx.fillStyle = '#fff6da88'
+      ctx.fillRect(x + 9, 72, 238, 2)
       ctx.fillStyle = '#fff'
-      ctx.font = 'bold 48px "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
+      ctx.font = 'bold 37px "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
       ctx.textAlign = 'center'
-      ctx.fillText(name, x + 128, 60, 228)
+      ctx.fillText(name, x + 128, 53, 218)
       const g = ctx.createLinearGradient(0, 84, 0, 250)
       g.addColorStop(0, lit ? '#ffe2a8' : '#8ea3b1')
       g.addColorStop(1, lit ? '#6b5636' : '#2b3740')
       ctx.fillStyle = g
       ctx.fillRect(x + 8, 86, 240, 164)
-      for (let j = 0; j < 9; j++) {
-        ctx.fillStyle = lit ? '#30202166' : `hsla(${random() * 360} 35% 60% / .5)`
-        ctx.fillRect(x + 14 + random() * 210, 150 + random() * 60, 12 + random() * 26, 20 + random() * 30)
+      // 진열대, 펜던트 조명, 유리문
+      for (let j = 0; j < 3; j++) {
+        const y = 164 + j * 29
+        for (let n = 0; n < 13; n++) {
+          const h = 7 + random() * 14
+          ctx.fillStyle = `hsla(${random() * 85} 41% ${33 + random() * 43}% / .76)`
+          ctx.fillRect(x + 12 + n * 11, y - h, 9, h)
+        }
+        ctx.fillStyle = lit ? '#472f24' : '#2c2c30'
+        ctx.fillRect(x + 9, y, 149, 5)
       }
-      ctx.fillStyle = lit ? '#1a1712' : '#cfd4d6'
-      for (const px of [6, 86, 166, 246]) ctx.fillRect(x + px, 84, 5, 168)
+      for (let n = 0; n < 4; n++) {
+        const cx = x + 32 + n * 61
+        ctx.fillStyle = '#201d1b'
+        ctx.fillRect(cx, 85, 2, 24)
+        ctx.fillStyle = lit ? '#fff4ce' : '#e6d9ba'
+        ctx.fillRect(cx - 10, 108, 21, 5)
+      }
+      ctx.fillStyle = lit ? '#ffeacc30' : '#95bada50'
+      ctx.fillRect(x + 8, 90, 240, 92)
+      ctx.fillStyle = '#181f28'
+      for (const px of [6, 83, 159, 246]) ctx.fillRect(x + px, 84, 5, 168)
+      for (const py of [84, 124, 241]) ctx.fillRect(x + 6, py, 244, 6)
+      ctx.fillStyle = '#e0dacf'
+      ctx.fillRect(x + 175, 167, 3, 45)
+      ctx.fillStyle = 'rgba(0,0,0,.32)'
+      ctx.fillRect(x, 79, 256, 15)
     })
   })
 }
@@ -322,6 +348,7 @@ export function buildings(world: T.Scene, weather: Weather, mobile: boolean, chu
       const mesh = new T.Mesh(geo, mats.get(name)!)
       mesh.castShadow = name !== 'shop' && !mobile
       mesh.receiveShadow = true
+      mesh.layers.enable(reflectedLayer)
       world.add(mesh)
       made.push(geo)
     }

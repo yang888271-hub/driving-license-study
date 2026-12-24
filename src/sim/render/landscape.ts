@@ -1,3 +1,4 @@
+import { skyline } from './skyline'
 import * as T from 'three'
 import type { Weather } from '../core/track'
 
@@ -189,6 +190,7 @@ export function panorama(weather: Weather, mobile: boolean) {
     }
   }
   ctx.putImageData(band, 0, top)
+  skyline(ctx,k,weather,haze,randomSource(511))
   if (weather === 'night' || weather === 'sunset') {
     for (let i = 0; i < 420; i++) {
       ctx.fillStyle =
