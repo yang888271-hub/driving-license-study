@@ -45,9 +45,9 @@ export default function Result({ id }: { id: number }) {
       <section className="card grid sm:grid-cols-2 gap-6">
         {blocks.map(b => (
           <div key={b.title}>
-            <h2 className="font-bold mb-2">{b.title} 정답률</h2>
+            <h2 className="font-bold text-sm text-sub mb-2.5">{b.title} 정답률</h2>
             <ul className="space-y-2.5">{b.rows.filter(r => r.n).map(r => (
-              <li key={r.label}><div className="flex justify-between text-sm mb-1"><span>{r.label}</span><span className="tabular-nums text-sub">{r.r}/{r.n} · <b className="text-ink">{r.p}%</b></span></div><Bar value={r.p} /></li>
+              <li key={r.label}><div className="flex justify-between text-sm mb-1"><span>{r.label}</span><span className="tabular-nums text-sub">{r.r}/{r.n} · <b className="text-ink">{r.p}%</b></span></div><Bar value={r.p} tone={r.p >= 80 ? 'green' : r.p < 60 ? 'red' : 'blue'} /></li>
             ))}</ul>
           </div>
         ))}
@@ -57,12 +57,12 @@ export default function Result({ id }: { id: number }) {
       {list.map(r => {
         const q = byId.get(r.questionId); if (!q) return null
         return (
-          <details key={r.questionId} className="card p-0 group">
-            <summary className="flex gap-2 p-4 list-none">
-              <span className={`font-bold tabular-nums shrink-0 ${r.correct ? 'text-green' : 'text-red'}`}>{a.answers.indexOf(r) + 1}. {r.correct ? '정답' : r.chosen.length ? '오답' : '안 풂'}</span>
-              <span className="group-open:hidden line-clamp-2">{q.text}</span>
+          <details key={r.questionId} className="card p-0 group overflow-hidden">
+            <summary className="flex gap-2.5 p-4 list-none hover:bg-sunk/60 transition-colors">
+              <span className={`chip shrink-0 tabular-nums ${r.correct ? 'bg-green-soft text-green' : 'bg-red-soft text-red'}`}>{a.answers.indexOf(r) + 1}. {r.correct ? '정답' : r.chosen.length ? '오답' : '안 풂'}</span>
+              <span className="group-open:hidden line-clamp-2 text-[0.95rem]">{q.text}</span>
             </summary>
-            <div className="px-4 pb-4"><QuestionView q={q} head={`공단 ${q.no}번`} chosen={r.chosen} reveal /></div>
+            <div className="px-4 pb-4 pt-1 border-t border-line/60"><QuestionView q={q} head={`공단 ${q.no}번`} chosen={r.chosen} reveal /></div>
           </details>
         )
       })}

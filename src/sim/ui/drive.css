@@ -1044,6 +1044,28 @@ body:has(.drive) {
 .drive .options button[aria-pressed=true],.drive .options section > div:first-child button:first-of-type {
   background:#9df1d6; color:#0d2b27; border-color:transparent;
 }
+.drive .options .shortcuts {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+  gap:8px 14px;
+  margin:10px 0 12px;
+  padding:10px 12px;
+  border-radius:12px;
+  background:#081018a8;
+  border:1px solid #ffffff1a;
+}
+.drive .options .shortcuts > div { display:grid; gap:2px; }
+.drive .options .shortcuts dt { color:#e6f2ff; font-size:12px; }
+.drive .options .shortcuts dd { margin:0; color:#9fb4c7; font-size:12px; font-weight:500; }
+.drive .options .shortcuts kbd {
+  display:inline-block;
+  padding:1px 5px;
+  border-radius:5px;
+  background:#1b2a38;
+  border:1px solid #637c9466;
+  color:#a9ffe6;
+  font:700 11px ui-monospace,monospace;
+}
 @media (pointer:fine) {
   .drive[data-top=false] .pedal kbd { display:block; }
   .drive[data-top=false] .pedal { height:min(22cqh,146px); width:clamp(48px,4.5cqw,68px); }

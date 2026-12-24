@@ -42,31 +42,38 @@ export function Connect({ manual }: { manual: boolean }) {
     else record(next)
   }
   return (
-    <details className="card">
-      <summary>게임패드 · 레이싱 휠 {pad ? '설정됨' : ''}</summary>
-      <p className="text-sm my-2">
-        {pad
-          ? pad.id
-          : base
-            ? [
-                '핸들을 오른쪽 끝까지 돌리세요',
-                '가속을 끝까지 밟으세요',
-                '제동을 끝까지 밟으세요',
-                '클러치를 끝까지 밟으세요',
-              ][bindings.length]
-            : '핸들과 페달을 한 번씩 끝까지 움직였다가, 핸들은 가운데 두고 페달은 모두 놓고 누르세요.'}
-      </p>
-      {error && <p className="text-red">{error}</p>}
-      {!pad && (
-        <button className="btn" onClick={scan}>
-          {base ? '이 위치 등록' : '장치 연결'}
-        </button>
-      )}
-      {(pad || base) && (
-        <button className="btn" onClick={() => save(null)}>
-          연결 설정 해제
-        </button>
-      )}
+    <details className="card py-0">
+      <summary className="min-h-13 font-bold">
+        <span>게임패드 · 레이싱 휠</span>
+        {pad && <span className="chip bg-green-soft text-green ml-1">설정됨</span>}
+      </summary>
+      <div className="pb-4 space-y-2.5">
+        <p className="text-sm text-sub">
+          {pad
+            ? pad.id
+            : base
+              ? [
+                  '핸들을 오른쪽 끝까지 돌리세요',
+                  '가속을 끝까지 밟으세요',
+                  '제동을 끝까지 밟으세요',
+                  '클러치를 끝까지 밟으세요',
+                ][bindings.length]
+              : '핸들과 페달을 한 번씩 끝까지 움직였다가, 핸들은 가운데 두고 페달은 모두 놓고 누르세요.'}
+        </p>
+        {error && <p className="text-sm font-semibold text-red">{error}</p>}
+        <div className="flex flex-wrap gap-2">
+          {!pad && (
+            <button className="btn btn-main" onClick={scan}>
+              {base ? '이 위치 등록' : '장치 연결'}
+            </button>
+          )}
+          {(pad || base) && (
+            <button className="btn" onClick={() => save(null)}>
+              연결 설정 해제
+            </button>
+          )}
+        </div>
+      </div>
     </details>
   )
 }

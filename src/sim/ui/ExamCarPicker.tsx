@@ -58,44 +58,47 @@ export function ExamCarPicker({ value, onChange }: { value: License; onChange: (
   const selected = examCar(value)
   const manual = LICENSE[value].manual
   return (
-    <fieldset className="grid min-w-0 gap-2 border-y border-line py-3">
+    <fieldset className="grid min-w-0 gap-3">
       <legend className="sr-only">시험 차량 선택</legend>
       <div className="flex flex-wrap items-center justify-between gap-1">
-        <b>시험 차량</b>
-        <span className="text-blue text-sm font-semibold" aria-live="polite">
+        <span className="h2">시험 차량</span>
+        <span className="chip bg-blue-soft text-blue font-bold" aria-live="polite">
           {LICENSE[value].label}
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="차종">
+      <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="차종">
         {examCars.map((car) => (
           <button
             key={car.category}
             type="button"
             aria-pressed={car === selected}
             onClick={() => onChange(manual ? car.manual : car.auto)}
-            className="relative rounded-xl border border-line bg-sunk p-2 text-center aria-pressed:border-blue aria-pressed:bg-blue-soft aria-pressed:ring-1 aria-pressed:ring-blue"
+            className="relative rounded-2xl border-2 border-line bg-sunk/70 p-3 text-center transition duration-150 hover:border-blue/40 aria-pressed:border-blue aria-pressed:bg-blue-soft/75"
           >
-            {car === selected && <CheckCircle2 aria-hidden size={17} className="absolute right-2 top-2 text-blue" />}
-            <span className="text-sm text-sub">{car.category}</span>
-            <Silhouette sedan={car.sedan} />
-            <b>{car.name}</b>
+            {car === selected && <CheckCircle2 aria-hidden size={18} className="absolute right-2.5 top-2.5 text-blue" />}
+            <span className="text-xs font-semibold text-sub block">{car.category}</span>
+            <div className="my-1.5">
+              <Silhouette sedan={car.sedan} />
+            </div>
+            <b className="text-sm font-bold">{car.name}</b>
           </button>
         ))}
       </div>
-      <div className="flex gap-2" role="group" aria-label="변속기">
-        <button type="button" className="pick flex-1" aria-pressed={manual} onClick={() => onChange(selected.manual)}>
-          수동
+      <div className="seg grid-cols-2" role="group" aria-label="변속기">
+        <button type="button" aria-pressed={manual} onClick={() => onChange(selected.manual)}>
+          수동 변속기
         </button>
-        <button type="button" className="pick flex-1" aria-pressed={!manual} onClick={() => onChange(selected.auto)}>
-          자동
+        <button type="button" aria-pressed={!manual} onClick={() => onChange(selected.auto)}>
+          자동 변속기
         </button>
       </div>
-      <p className="text-sm text-sub" aria-live="polite">
-        {selected.sedan ? '낮은 시점 · 보닛이 보이는 승용차' : '높은 시점 · 앞이 짧은 화물차'}
-        <br />
-        {manual ? '클러치 포함 3페달 · 1~5단과 후진' : '가속·제동 2페달 · P / R / N / D'}
-      </p>
-      <small className="text-sub">대표 연습 차량입니다. 실제 차종과 변속기는 시험장마다 다를 수 있어요.</small>
+      <div className="rounded-xl bg-sunk px-3.5 py-2.5 text-xs sm:text-sm text-sub space-y-0.5" aria-live="polite">
+        <p className="font-semibold text-ink">
+          {selected.sedan ? '낮은 시점 · 보닛이 보이는 승용차' : '높은 시점 · 앞이 짧은 1톤 화물차'}
+        </p>
+        <p>{manual ? '클러치 포함 3페달 · 1~5단과 후진' : '가속·제동 2페달 · P / R / N / D'}</p>
+      </div>
+      <small className="text-xs text-sub">대표 연습 차량이에요. 실제 차종과 변속기는 시험장마다 다를 수 있어요.</small>
     </fieldset>
   )
 }

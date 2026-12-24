@@ -1,52 +1,192 @@
 @import 'tailwindcss';
 @custom-variant dark (&:where([data-theme='dark'] *));
 
-/* 색은 교통표지에서 가져왔어요: 파랑=지시, 빨강=규제, 노랑=주의, 짙은 회색=아스팔트 */
+/* 교통표지에서 가져온 시맨틱 팔레트: 파랑=지시, 빨강=규제, 노랑=주의, 짙은 슬레이트=아스팔트 */
 :root {
-  --c-page: #eef1f4; --c-card: #ffffff; --c-sunk: #f4f6f8; --c-ink: #17202a; --c-sub: #55626f; --c-line: #d5dce3;
-  --c-blue: #0b57b7; --c-blue-soft: #e3edfa; --c-red: #c81e27; --c-red-soft: #fce8e8; --c-green: #0f7a50; --c-green-soft: #e0f3ea;
-  --c-amber: #8a5a00; --c-amber-soft: #fff1cc; --c-on-blue: #ffffff; --c-asphalt: #262c33;
+  --c-page: #f3f5f8;
+  --c-card: #ffffff;
+  --c-sunk: #f1f4f8;
+  --c-ink: #121a24;
+  --c-sub: #596776;
+  --c-line: #e2e7ee;
+  --c-line-strong: #cbd3de;
+  --c-blue: #0d5bd7;
+  --c-blue-hover: #0a4cb5;
+  --c-blue-soft: #e9f1ff;
+  --c-red: #d4262f;
+  --c-red-soft: #fdecee;
+  --c-green: #0d8255;
+  --c-green-soft: #e3f6ee;
+  --c-amber: #945f00;
+  --c-amber-soft: #fff3d1;
+  --c-on-blue: #ffffff;
+  --c-asphalt: #1d2530;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 14px rgb(15 23 42 / 0.03);
+  --shadow-float: 0 8px 28px rgb(15 23 42 / 0.11);
   color-scheme: light;
 }
 :root[data-theme='dark'] {
-  --c-page: #11161b; --c-card: #1b2229; --c-sunk: #232b34; --c-ink: #e9eef3; --c-sub: #a2afbc; --c-line: #35404b;
-  --c-blue: #6ba6f2; --c-blue-soft: #1a3049; --c-red: #ff8a8a; --c-red-soft: #43211f; --c-green: #5cc99a; --c-green-soft: #16382a;
-  --c-amber: #f5c451; --c-amber-soft: #3d3010; --c-on-blue: #0c1a2b; --c-asphalt: #2a323b;
+  --c-page: #0d1217;
+  --c-card: #161d25;
+  --c-sunk: #1e2732;
+  --c-ink: #eef2f6;
+  --c-sub: #95a4b5;
+  --c-line: #27323f;
+  --c-line-strong: #394758;
+  --c-blue: #5fa2ff;
+  --c-blue-hover: #7ab3ff;
+  --c-blue-soft: #162b46;
+  --c-red: #ff7f86;
+  --c-red-soft: #3c1c20;
+  --c-green: #4ed09b;
+  --c-green-soft: #133528;
+  --c-amber: #f5c451;
+  --c-amber-soft: #382c10;
+  --c-on-blue: #091728;
+  --c-asphalt: #1c2531;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.22), 0 6px 18px rgb(0 0 0 / 0.16);
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 0.45);
   color-scheme: dark;
 }
 :root[data-size='large'] { font-size: 18.5px; }
 
 @theme inline {
-  --color-page: var(--c-page); --color-card: var(--c-card); --color-sunk: var(--c-sunk); --color-ink: var(--c-ink); --color-sub: var(--c-sub);
-  --color-line: var(--c-line); --color-blue: var(--c-blue); --color-blue-soft: var(--c-blue-soft); --color-red: var(--c-red);
-  --color-red-soft: var(--c-red-soft); --color-green: var(--c-green); --color-green-soft: var(--c-green-soft); --color-amber: var(--c-amber);
-  --color-amber-soft: var(--c-amber-soft); --color-on-blue: var(--c-on-blue); --color-asphalt: var(--c-asphalt); --color-lane: #ffc62b;
+  --color-page: var(--c-page);
+  --color-card: var(--c-card);
+  --color-sunk: var(--c-sunk);
+  --color-ink: var(--c-ink);
+  --color-sub: var(--c-sub);
+  --color-line: var(--c-line);
+  --color-blue: var(--c-blue);
+  --color-blue-soft: var(--c-blue-soft);
+  --color-red: var(--c-red);
+  --color-red-soft: var(--c-red-soft);
+  --color-green: var(--c-green);
+  --color-green-soft: var(--c-green-soft);
+  --color-amber: var(--c-amber);
+  --color-amber-soft: var(--c-amber-soft);
+  --color-on-blue: var(--c-on-blue);
+  --color-asphalt: var(--c-asphalt);
+  --color-lane: #ffc837;
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
 }
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
-  body { @apply bg-page text-ink font-sans antialiased; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.55; }
-  button, select, summary, label { touch-action: manipulation; }
+  body {
+    @apply bg-page text-ink font-sans antialiased;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    line-height: 1.58;
+    letter-spacing: -0.01em;
+  }
+  button, select, summary, label, a { touch-action: manipulation; }
   button:not(:disabled), summary { cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--c-blue); outline-offset: 2px; }
-  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { outline: 2.5px solid var(--c-blue); outline-offset: 2px; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   dialog { margin: auto; }
-  dialog::backdrop { background: rgb(10 14 18 / 0.6); }
+  dialog::backdrop { background: rgb(8 13 20 / 0.58); backdrop-filter: blur(4px); }
 }
+
 @layer components {
-  .card { @apply bg-card border border-line rounded-xl p-4; }
-  .btn { @apply inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-lg font-semibold border border-line bg-card text-ink whitespace-nowrap disabled:opacity-40; }
-  .btn-main { @apply bg-blue text-on-blue border-blue; }
-  .btn-danger { @apply text-red border-red; }
-  .btn-icon { @apply inline-flex items-center justify-center size-11 rounded-lg text-sub shrink-0 disabled:opacity-30; }
-  .chip { @apply inline-flex items-center gap-1 rounded-md bg-sunk text-sub text-[0.8125rem] font-medium px-2 py-0.5; }
-  .field { @apply w-full min-h-11 rounded-lg border border-line bg-card px-3 text-ink; font-size: 1rem; }
-  .pick { @apply min-h-11 px-3.5 rounded-lg border border-line bg-card font-medium text-ink aria-pressed:bg-blue aria-pressed:text-on-blue aria-pressed:border-blue; }
-  .h2 { @apply text-lg font-bold; }
-  details.card > summary { list-style: none; }
+  .card {
+    @apply bg-card border border-line rounded-2xl p-4 sm:p-5;
+    box-shadow: var(--shadow-card);
+  }
+  .card-click {
+    @apply bg-card border border-line rounded-2xl p-4 sm:p-5 transition duration-150;
+    box-shadow: var(--shadow-card);
+  }
+  .card-click:hover {
+    border-color: var(--c-line-strong);
+    transform: translateY(-1px);
+  }
+  .card-click:active {
+    transform: translateY(0) scale(0.99);
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-xl font-semibold border border-line bg-card text-ink whitespace-nowrap transition duration-150 disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .btn:hover:not(:disabled) {
+    @apply bg-sunk;
+    border-color: var(--c-line-strong);
+  }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+
+  .btn-main {
+    @apply bg-blue text-on-blue border-transparent;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--c-blue) 28%, transparent);
+  }
+  .btn-main:hover:not(:disabled) {
+    background-color: var(--c-blue-hover);
+    border-color: transparent;
+  }
+
+  .btn-danger { @apply text-red border-red/40 bg-red-soft/50; }
+  .btn-danger:hover:not(:disabled) { @apply bg-red-soft border-red; }
+
+  .btn-icon {
+    @apply inline-flex items-center justify-center size-11 rounded-xl text-sub shrink-0 transition duration-150 disabled:opacity-30 disabled:pointer-events-none;
+  }
+  .btn-icon:hover:not(:disabled) { @apply bg-sunk text-ink; }
+  .btn-icon:active:not(:disabled) { transform: scale(0.94); }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-sunk text-sub text-[0.78rem] font-semibold px-2.5 py-0.5;
+  }
+
+  .field {
+    @apply w-full min-h-11 rounded-xl border border-line bg-card px-3.5 text-ink transition duration-150;
+    font-size: 0.975rem;
+  }
+  .field:hover:not(:disabled) { border-color: var(--c-line-strong); }
+  .field:focus { border-color: var(--c-blue); }
+
+  .pick {
+    @apply inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 rounded-xl border border-line bg-card font-semibold text-sm text-ink transition duration-150 aria-pressed:bg-blue aria-pressed:text-on-blue aria-pressed:border-blue;
+  }
+  .pick:hover:not([aria-pressed='true']) {
+    @apply bg-sunk;
+    border-color: var(--c-line-strong);
+  }
+  .pick[aria-pressed='true'] {
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--c-blue) 22%, transparent);
+  }
+  .pick:active { transform: scale(0.98); }
+
+  .seg {
+    @apply grid gap-1 p-1 rounded-xl bg-sunk border border-line;
+  }
+  .seg > button {
+    @apply min-h-10 px-2.5 rounded-lg text-sm font-semibold text-sub transition duration-150 aria-pressed:bg-card aria-pressed:text-ink;
+  }
+  .seg > button[aria-pressed='true'] {
+    box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
+  }
+  .seg > button:hover:not([aria-pressed='true']) { @apply text-ink; }
+
+  .h2 { @apply text-[1.08rem] font-bold tracking-tight; }
+  .eyebrow { @apply text-xs font-bold text-sub tracking-wide; }
+  .float-bar {
+    box-shadow: var(--shadow-float);
+  }
+
+  details.card > summary { list-style: none; display: flex; align-items: center; gap: 0.5rem; }
   details.card > summary::-webkit-details-marker { display: none; }
-  details.card > summary::after { content: ''; flex: none; align-self: center; margin-left: auto; width: 0.55rem; height: 0.55rem; border: solid var(--c-sub); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
+  details.card > summary::after {
+    content: '';
+    flex: none;
+    align-self: center;
+    margin-left: auto;
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid var(--c-sub);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-2px, -2px);
+    transition: transform 0.18s ease;
+  }
   details.card[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+
   .lanes { background-image: repeating-linear-gradient(90deg, currentColor 0 14px, transparent 14px 24px); }
 }

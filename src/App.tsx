@@ -15,19 +15,21 @@ import Skill, { CourseCards } from './screens/Skill'
 import Road, { RoadCards } from './screens/Road'
 import { LogForm, LogList } from './screens/Logs'
 import Settings from './screens/Settings'
-const Simulation=lazy(()=>import('./sim/ui/Simulation'))
+const Simulation = lazy(() => import('./sim/ui/Simulation'))
 const DevDrive = lazy(() => import('./sim/ui/DevDrive'))
 const Stats = lazy(() => import('./screens/Stats'))
 
 const TABS = [
-  { to: '/', key: '', label: '홈', icon: House }, { to: '/theory', key: 'theory', label: '학과', icon: BookOpen },
-  { to: '/skill', key: 'skill', label: '기능', icon: Route }, { to: '/road', key: 'road', label: '도로주행', icon: Car },
+  { to: '/', key: '', label: '홈', icon: House },
+  { to: '/theory', key: 'theory', label: '학과', icon: BookOpen },
+  { to: '/skill', key: 'skill', label: '기능', icon: Route },
+  { to: '/road', key: 'road', label: '도로주행', icon: Car },
   { to: '/settings', key: 'settings', label: '설정', icon: Settings2 },
 ]
 
 function Screen({ path, parts }: { path: string; parts: string[] }) {
   const id = parts[2] ? Number(parts[2]) : undefined
-  if(parts[0]==="sim"&&parts[1]!=="dev")return <Suspense fallback={<Loading />}><Simulation key={path}/></Suspense>
+  if (parts[0] === 'sim' && parts[1] !== 'dev') return <Suspense fallback={<Loading />}><Simulation key={path} /></Suspense>
   switch (`/${parts.slice(0, 2).join('/')}`) {
     case '/': return <Home />
     case '/theory': return <Theory />
@@ -39,7 +41,7 @@ function Screen({ path, parts }: { path: string; parts: string[] }) {
     case '/theory/search': return <SearchPage />
     case '/drill': return <Drill />
     case '/review': return <Review />
-    case '/sim/dev': return <Suspense fallback={<p>연습장을 준비하고 있어요…</p>}><DevDrive /></Suspense>
+    case '/sim/dev': return <Suspense fallback={<Loading />}><DevDrive /></Suspense>
     case '/skill': return <Skill />
     case '/skill/course': return <CourseCards />
     case '/skill/log': return <LogForm test="skill" id={id} key={path} />
@@ -56,17 +58,41 @@ function Screen({ path, parts }: { path: string; parts: string[] }) {
 export default function App() {
   const { path, parts } = useRoute()
   useEffect(() => { scrollTo(0, 0); if (path === '/') document.title = '면허 한 번에' }, [path])
-  const exam = parts[0]==='sim' || path === '/theory/exam' // 시험 중에는 탭을 숨겨서 실수로 나가지 않게 해요
+  const exam = parts[0] === 'sim' || path === '/theory/exam' // 시험 중에는 탭을 숨겨서 실수로 나가지 않게 해요
   const key = ['drill', 'review'].includes(parts[0]) ? 'theory' : parts[0] ?? ''
   return (
     <div className={exam ? '' : 'md:pl-24'}>
-      <main className={exam ? '' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}><ErrorBoundary key={path}><Screen path={path} parts={parts} /></ErrorBoundary></main>
+      <main className={exam ? '' : 'pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-4'}>
+        <ErrorBoundary key={path}><Screen path={path} parts={parts} /></ErrorBoundary>
+      </main>
       {!exam && (
-        <nav aria-label="주 메뉴" className="fixed z-20 bg-card border-line inset-x-0 bottom-0 border-t pb-[env(safe-area-inset-bottom)] md:inset-y-0 md:right-auto md:w-24 md:border-t-0 md:border-r">
-          <ul className="grid grid-cols-5 md:grid-cols-1 md:pt-4 md:gap-1">{TABS.map(t => {
-            const on = t.key === key
-            return <li key={t.to}><a href={`#${t.to}`} aria-current={on ? 'page' : undefined} className={`relative flex flex-col items-center justify-center gap-0.5 h-16 text-xs font-semibold ${on ? 'text-blue' : 'text-sub'}`}><t.icon size={22} strokeWidth={on ? 2.5 : 2} />{t.label}</a></li>
-          })}</ul>
+        <nav
+          aria-label="주 메뉴"
+          className="fixed z-20 bg-card/92 backdrop-blur-md border-line inset-x-0 bottom-0 border-t pb-[env(safe-area-inset-bottom)] md:inset-y-0 md:right-auto md:w-24 md:border-t-0 md:border-r"
+        >
+          <div className="hidden md:flex flex-col items-center pt-5 pb-4 border-b border-line mx-3 mb-2">
+            <span className="size-10 rounded-xl bg-blue text-on-blue grid place-items-center shadow-sm" aria-hidden="true">
+              <Car size={20} />
+            </span>
+            <span className="text-[11px] font-extrabold mt-1.5 tracking-tight text-ink">면허 한 번에</span>
+          </div>
+          <ul className="grid grid-cols-5 px-1.5 py-1 md:grid-cols-1 md:px-2.5 md:pt-1 md:gap-1.5">
+            {TABS.map(t => {
+              const on = t.key === key
+              return (
+                <li key={t.to}>
+                  <a
+                    href={`#${t.to}`}
+                    aria-current={on ? 'page' : undefined}
+                    className={`relative flex flex-col items-center justify-center gap-0.5 h-14 md:h-15 rounded-xl text-[11px] font-bold transition duration-150 ${on ? 'text-blue bg-blue-soft/85' : 'text-sub hover:bg-sunk/80 hover:text-ink'}`}
+                  >
+                    <t.icon size={21} strokeWidth={on ? 2.4 : 1.9} />
+                    <span>{t.label}</span>
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
         </nav>
       )}
     </div>

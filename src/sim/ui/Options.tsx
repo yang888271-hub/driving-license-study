@@ -166,19 +166,17 @@ export function Options({
           </button>
           <small>{blocked ? '이 기기에서 센서를 사용할 수 없어요.' : '휴대폰을 수평으로 잡고 켜세요.'}</small>
         </div>
-        <p>
-          B 안전띠 · I 시동 · P 주차브레이크 · A/D 조향 · W/S 가속/제동 · Z 급제동
-          <br />
-          {LICENSE[license].manual
-            ? 'Space 클러치 · C 고정 · X 급히 떼기 · 0 중립 · 1~5 변속 · R 후진'
-            : '[ / ] 기어 이동 (P · R · N · D)'}
-          <br />
-          Q/E 방향지시등 · H 비상등 · F 전조등 · T 와이퍼 · G 경적
-          <br />
-          ← ↓ → 거울 · Shift + ← → 고개 돌리기 · 앞유리 끌기
-          <br />
-          거울을 짧게 누르면 확대하고, 길게 누르면 확인합니다.
-        </p>
+        <dl className="shortcuts">
+          <div><dt><kbd>B</kbd> <kbd>I</kbd> <kbd>P</kbd></dt><dd>안전띠 · 시동 · 주차브레이크</dd></div>
+          <div><dt><kbd>A</kbd> <kbd>D</kbd> / <kbd>W</kbd> <kbd>S</kbd> <kbd>Z</kbd></dt><dd>조향 · 가속 · 부드러운/급제동</dd></div>
+          <div>
+            <dt>{LICENSE[license].manual ? <><kbd>Space</kbd> <kbd>C</kbd> <kbd>1</kbd>~<kbd>5</kbd> <kbd>R</kbd></> : <><kbd>[</kbd> <kbd>]</kbd></>}</dt>
+            <dd>{LICENSE[license].manual ? '클러치 · 고정 · 변속 · 후진(0 중립)' : '기어 이동 (P · R · N · D)'}</dd>
+          </div>
+          <div><dt><kbd>Q</kbd> <kbd>E</kbd> <kbd>H</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd></dt><dd>깜빡이 · 비상등 · 전조등 · 와이퍼 · 경적</dd></div>
+          <div><dt><kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd> · <kbd>Shift</kbd>+방향</dt><dd>거울 보기 · 고개 돌려 사각 확인</dd></div>
+          <div><dt>거울 터치</dt><dd>짧게 누르면 확대, 길게 누르면 확인</dd></div>
+        </dl>
         <div>
           {!exit && <a href="#/skill">기능시험으로</a>}
           <button onClick={() => (document.fullscreenElement ? void document.exitFullscreen() : void fullscreen())}>

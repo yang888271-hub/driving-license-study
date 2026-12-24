@@ -28,18 +28,20 @@ export default function Settings() {
   return (
     <Page title="설정">
       <section className="card space-y-5">
+        <h2 className="h2">시험 목표와 일정</h2>
         <Pick label="면허 종류" value={s.licenseType} onChange={v => patchSettings({ licenseType: v })} options={(Object.keys(LICENSE) as S['licenseType'][]).map(v => ({ v, label: LICENSE[v].label, sub: `${LICENSE[v].pass}점` }))} />
-        <div><h2 className="text-sm font-semibold text-sub mb-1">시험 예정일</h2>
+        <div><h3 className="eyebrow mb-2">시험 예정일</h3>
           <ul className="divide-y divide-line">{EXAMS.map(([k, name]) => (
             <li key={k} className="py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2"><span className="font-semibold w-18">{name}</span>
               <input type="date" aria-label={`${name} 예정일`} className="field flex-1 min-w-36" value={s.examDates[k]} onChange={e => patchSettings({ examDates: { ...s.examDates, [k]: e.target.value } })} />
-              <span className="font-bold text-blue tabular-nums w-14 text-right">{s.examPassed[k] ? '' : s.examDates[k] && dday(s.examDates[k], today)}</span>
-              <label className="flex items-center gap-2 min-h-11"><input type="checkbox" className="size-5 accent-blue" checked={s.examPassed[k]} onChange={e => patchSettings({ examPassed: { ...s.examPassed, [k]: e.target.checked } })} />합격했어요</label></li>))}</ul></div>
+              <span className="font-extrabold text-blue tabular-nums w-14 text-right">{s.examPassed[k] ? '' : s.examDates[k] && dday(s.examDates[k], today)}</span>
+              <label className="flex items-center gap-2 min-h-11 text-sm font-medium cursor-pointer"><input type="checkbox" className="size-5 accent-blue" checked={s.examPassed[k]} onChange={e => patchSettings({ examPassed: { ...s.examPassed, [k]: e.target.checked } })} />합격</label></li>))}</ul></div>
       </section>
       <section className="card space-y-5">
+        <h2 className="h2">화면과 학습</h2>
         <Pick label="화면 색" value={s.theme} onChange={v => patchSettings({ theme: v })} options={[{ v: 'system', label: '기기 설정대로' }, { v: 'light', label: '밝게' }, { v: 'dark', label: '어둡게' }]} />
         <Pick label="글자 크기" value={s.textSize} onChange={v => patchSettings({ textSize: v })} options={[{ v: 'normal', label: '보통' }, { v: 'large', label: '크게' }]} />
-        <label className="flex items-start gap-3"><input type="checkbox" className="size-5 mt-0.5 accent-blue shrink-0" checked={s.includeVideo} onChange={e => patchSettings({ includeVideo: e.target.checked })} /><span>모의고사에 동영상 문항 넣기<span className="block text-sm text-sub">영상은 앱에 없어서 공단 누리집에서 봐야 해요. 끄면 같은 배점의 문장형으로 대신 나와요.</span></span></label>
+        <label className="flex items-start gap-3 cursor-pointer"><input type="checkbox" className="size-5 mt-0.5 accent-blue shrink-0" checked={s.includeVideo} onChange={e => patchSettings({ includeVideo: e.target.checked })} /><span><b className="font-semibold">모의고사에 동영상 문항 넣기</b><span className="block text-sm text-sub mt-0.5">영상은 앱에 없어서 공단 누리집에서 봐야 해요. 끄면 같은 배점의 문장형으로 대신 나와요.</span></span></label>
       </section>
       <details className="card py-0"><summary className="font-bold min-h-13 flex items-center">모의고사 문항 수와 배점</summary>
         <p className="text-sm text-sub">공단 문서가 아니라 수험 정보에 알려진 값이에요. 다르면 여기서 바꿔 주세요. 점수는 100점 만점으로 환산해요.</p>

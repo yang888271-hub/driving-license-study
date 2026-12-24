@@ -24,11 +24,28 @@ export default function Review() {
         <button className="btn btn-main w-full mt-3" disabled={!due.length} onClick={startReview}>{due.length ? '복습 시작하기' : '오늘 복습할 것이 없어요'}</button>
         <div className="grid grid-cols-6 gap-1.5 mt-4 text-center">
           {[1, 2, 3, 4, 5].map(b => (
-            <div key={b} className="rounded-lg bg-sunk py-2"><p className="font-extrabold tabular-nums">{cards.filter(c => !c.learned && c.box === b).length}</p><p className="text-xs text-sub">{b}번<br />{INTERVALS[b - 1]}일</p></div>
+            <button
+              key={b}
+              type="button"
+              onClick={() => { setTab(b); setShow(30) }}
+              aria-pressed={tab === b}
+              className={`rounded-xl py-2 transition ${tab === b ? 'bg-blue-soft ring-1.5 ring-blue text-blue' : 'bg-sunk hover:bg-line/50'}`}
+            >
+              <p className="font-extrabold tabular-nums">{cards.filter(c => !c.learned && c.box === b).length}</p>
+              <p className="text-[11px] text-sub">{b}번<br />{INTERVALS[b - 1]}일</p>
+            </button>
           ))}
-          <div className="rounded-lg bg-green-soft py-2"><p className="font-extrabold tabular-nums text-green">{learned.length}</p><p className="text-xs text-green">익힘<br />완료</p></div>
+          <button
+            type="button"
+            onClick={() => { setTab(0); setShow(30) }}
+            aria-pressed={tab === 0}
+            className={`rounded-xl py-2 transition ${tab === 0 ? 'bg-green-soft ring-1.5 ring-green' : 'bg-green-soft/70 hover:bg-green-soft'}`}
+          >
+            <p className="font-extrabold tabular-nums text-green">{learned.length}</p>
+            <p className="text-[11px] text-green">익힘<br />완료</p>
+          </button>
         </div>
-        <p className="text-sm text-sub mt-2">맞히면 다음 상자로, 틀리면 1번 상자로 가요. 5번 상자에서 맞히면 익힘이에요.</p>
+        <p className="text-xs text-sub mt-2.5">맞히면 다음 상자로, 틀리면 1번 상자로 가요. 상자를 누르면 해당 목록을 바로 볼 수 있어요.</p>
       </section>
       {cards.length === 0 ? <Empty title="아직 틀린 문항이 없어요">모의고사, 연습, 감점 퀴즈에서 틀리면 여기에 모여요.</Empty> : (
         <>

@@ -5,7 +5,7 @@ import type { AnswerRecord, MockSession } from '../lib/types'
 import { addWrong, db, delKv, getKv, setKv } from '../lib/db'
 import { gradeMock, isCorrect, LICENSE, pickEven, pickReal, TYPE_LABEL, TYPES } from '../lib/exam'
 import { clock } from '../lib/date'
-import { Modal, Page, Pick } from '../ui/kit'
+import { Modal, Page, Pick, Lane } from '../ui/kit'
 import { useData } from '../ui/data'
 import { go } from '../ui/router'
 import { QuestionView, toggleChoice } from '../ui/QuestionView'
@@ -116,18 +116,21 @@ function ExamRun({ initial }: { initial: MockSession }) {
   const hurry = left < 5 * 60000
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pb-24">
-      <header className="sticky top-0 z-10 bg-page flex items-center gap-2 min-h-14">
-        <h1 className="sr-only">{s.title}</h1>
-        <button className="btn-icon -ml-3" aria-label="나가기" onClick={() => setLeave(true)}><X size={20} /></button>
-        <span role="timer" aria-label="남은 시간" className={`font-extrabold text-xl tabular-nums ${hurry ? 'text-red' : ''}`}>{clock(left)}</span>
-        <button className="btn ml-auto min-h-10 px-3" onClick={() => setSheet(true)}><Grid3x3 size={16} /><span className="tabular-nums">{s.ids.length - blank}/{s.ids.length}</span></button>
-        <button className="btn btn-main min-h-10 px-3" onClick={() => setConfirm(true)}>제출</button>
+      <header className="sticky top-0 z-10 -mx-4 px-4 bg-page/90 backdrop-blur-md pb-2">
+        <div className="flex items-center gap-2 min-h-14">
+          <h1 className="sr-only">{s.title}</h1>
+          <button className="btn-icon -ml-2.5" aria-label="나가기" onClick={() => setLeave(true)}><X size={20} /></button>
+          <span role="timer" aria-label="남은 시간" className={`font-extrabold text-lg tabular-nums px-2.5 py-1 rounded-lg ${hurry ? 'bg-red-soft text-red' : 'bg-card border border-line'}`}>{clock(left)}</span>
+          <button className="btn ml-auto min-h-10 px-3 text-sm" onClick={() => setSheet(true)}><Grid3x3 size={16} /><span className="tabular-nums">{s.ids.length - blank}/{s.ids.length}</span></button>
+          <button className="btn btn-main min-h-10 px-3.5 text-sm" onClick={() => setConfirm(true)}>제출</button>
+        </div>
+        <Lane value={((s.ids.length - blank) / s.ids.length) * 100} label="응시 진행률" />
       </header>
-      <div className="card mt-1">
+      <div className="card mt-2">
         <QuestionView key={q.id} q={q} head={`${s.idx + 1}.`} chosen={s.chosen[q.id] ?? []} reveal={false}
           onChoose={n => update({ chosen: { ...s.chosen, [q.id]: toggleChoice(q, s.chosen[q.id] ?? [], n) } })} />
       </div>
-      <div className="fixed inset-x-0 bottom-0 bg-card border-t border-line pb-[env(safe-area-inset-bottom)] z-10">
+      <div className="fixed inset-x-0 bottom-0 bg-card/94 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)] z-10">
         <div className="mx-auto max-w-2xl px-4 py-2.5 flex gap-2">
           <button className="btn flex-1" disabled={s.idx === 0} onClick={() => move(s.idx - 1)}><ChevronLeft size={18} />이전</button>
           <button className={`btn ${flagged ? 'bg-amber-soft text-amber' : ''}`} aria-pressed={flagged}
