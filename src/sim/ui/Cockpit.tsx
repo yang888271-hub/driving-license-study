@@ -94,8 +94,35 @@ function Dial({ max, step, red, unit, name, small }: { max: number; step: number
     </svg>
   )
 }
-export function Cockpit({ manual, action }: { manual: boolean; action: (code: string) => void }) {
+function ArcGauge({ rpm }: { rpm: boolean }) {
+  const color = rpm ? '#63d6ff' : '#5ff4d3'
+  const arc = 'M23 86 A46 46 0 1 1 97 86'
+  return (
+    <svg className="dial arcGauge" viewBox="0 0 120 120" aria-hidden="true">
+      <path d={arc} stroke="#233847" strokeWidth="9" fill="none" />
+      <path d={arc} stroke={color} strokeWidth="6" fill="none" pathLength="100"
+        strokeDasharray="100" strokeDashoffset="100" data-field={rpm ? 'rpmNeedle' : 'speedNeedle'} />
+      <path d={arc} stroke="#8db2c4" strokeWidth="2" fill="none" pathLength="100" strokeDasharray=".7 3.3"/>
+      <path d="M31 80 A36 36 0 1 1 89 80" fill="none" stroke={color} strokeOpacity=".6" />
+      <text x="60" y="54" fill={color} fontSize="14" textAnchor="middle">{rpm ? 'RPM' : 'km/h'}</text>
+      <text x="60" y="71" fill="#d4e6f3" fontSize="11" textAnchor="middle">{rpm ? '×1000' : 'SPEED'}</text>
+      <text x="22" y="101" fill="#b9cedf" textAnchor="middle" fontSize="11">0</text>
+      <text x="98" y="101" fill="#b9cedf" textAnchor="middle" fontSize="11">{rpm ? '6' : '140'}</text>
+      <path d="M44 101H76" stroke="#557186" strokeWidth="4"/>
+      <path data-field={rpm ? 'fuel' : 'heat'} d="M44 96V106" stroke={color} strokeWidth="4"/>
+      <text x="60" y="91" fill="#d7f3ff" textAnchor="middle" fontSize="10">{rpm ? '연료' : '수온'}</text>
+    </svg>
+  )
+}
+
+export function Cockpit({ manual, sedan, inspect, action }: {
+  manual: boolean; sedan: boolean; inspect: (on:boolean)=>void; action: (code: string) => void
+}) {
   const [menu, open] = useState('')
+  useEffect(() => {
+    inspect(menu === 'gear')
+    return () => inspect(false)
+  }, [menu, inspect])
   useEffect(() => {
     if (!menu) return
     const dismiss = (e: Event) => {
@@ -124,7 +151,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
     <>
       <div className="driver">
       <div className="dash">
-        <Dial max={6} step={1} red={4} unit="×1000" name="rpmNeedle" small={['fuel', 'E', 'F']} />
+        {sedan ? <ArcGauge rpm /> : <Dial max={6} step={1} red={4} unit="×1000" name="rpmNeedle" small={['fuel', 'E', 'F']} />}
         <div className="cluster">
           <div className="readings">
             <strong data-field="gear" />
@@ -142,7 +169,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
             <span data-field="grade" />　<span data-field="steer" />　<span data-field="checks" />
           </div>
         </div>
-        <Dial max={140} step={20} unit="km/h" name="speedNeedle" small={['heat', 'C', 'H']} />
+        {sedan ? <ArcGauge rpm={false} /> : <Dial max={140} step={20} unit="km/h" name="speedNeedle" small={['heat', 'C', 'H']} />}
       </div>
       <div className="wheel" data-input="wheel" aria-label="핸들">
         <svg viewBox="0 0 200 200" data-field="wheel">
@@ -270,11 +297,15 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
           <Settings2 size={17} />
           장치
         </button>
-        <button {...activate(() => toggle('gear'))} aria-expanded={menu === 'gear'}>
+        <button className="shiftButton" title={sedan ? '센터 콘솔 기어' : '대시보드 기어'} {...activate(() => toggle('gear'))} aria-expanded={menu === 'gear'}>
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d={manual ? 'M5 5v14M12 5v14M19 5v14M5 12h14' : 'M7 4h10v6H7zM12 10v10M7 20h10'} />
+          </svg>
           기어
         </button>
         {menu && (
-          <div className={'popup ' + menu} role="group" aria-label={menu === 'gear' ? '기어 선택' : '차량 장치'}>
+          <div className={'popup ' + menu + (manual ? ' stick' : ' auto')} role="group" aria-label={menu === 'gear' ? '기어 선택' : '차량 장치'}>
+            {menu === 'gear' && <small className="selectorLabel">{sedan ? '센터 콘솔' : '대시보드'} · {manual ? '수동 5단' : '자동'}</small>}
             {menu === 'device'
               ? [
                   ['KeyB', '안전띠'],
@@ -295,7 +326,7 @@ export function Cockpit({ manual, action }: { manual: boolean; action: (code: st
                     {label}
                   </button>
                 ))
-              : (manual ? ['R', 'N', '1', '2', '3', '4', '5'] : [...selectors]).map((g) => (
+              : (manual ? ['1', '3', '5', 'N', '2', '4', 'R'] : [...selectors]).map((g) => (
                   <button
                     key={g}
                     data-shift={g}

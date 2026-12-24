@@ -57,9 +57,13 @@ export function mirrors(
     }
   }
   function layout() {
-    for (const { el, mesh, home } of views) {
+    for (const { el, mesh, home, camera, side } of views) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight
+      if (el.offsetHeight <= 8 || !w || !h) continue
+      camera.aspect = (el.offsetWidth - 8) / (el.offsetHeight - 8)
+      camera.fov = side ? (camera.aspect < 1.25 ? 69 : 48) : 34
+      camera.updateProjectionMatrix()
       // 둥근 테두리 밖으로 모서리가 나오지 않게 조금 작게 그린다.
       mesh.scale.set((2 * (el.offsetWidth - 8)) / w, (2 * (el.offsetHeight - 8)) / h, 1)
       aspect = w / Math.max(h, 1)
@@ -94,7 +98,7 @@ export function mirrors(
         .add(rig.position)
       camera.rotation.set(
         -a.pitch - (side ? (side < 0 ? left : right) : 7) * radians,
-        Math.PI - a.yaw + side * 20 * radians,
+        Math.PI - a.yaw + side * (camera.aspect < 1.25 ? 14 : 20) * radians,
         0,
         'YXZ',
       )

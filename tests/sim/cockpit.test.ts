@@ -1,3 +1,4 @@
+import { cockpitLayout, shiftSlot } from '../../src/sim/render/cockpitLayout'
 import { describe, it, expect } from 'vitest'
 import { keyboard } from '../../src/sim/input/keyboard'
 import { vehicle, controls } from '../../src/sim/core/vehicle'
@@ -73,8 +74,7 @@ describe('동시 조작', () => {
   it('장치 전환과 자동 차량 수동키 무시', () => {
     const k = keyboard(false),
       a = vehicle('2a')
-    for (const code of ['KeyQ', 'KeyE', 'KeyT', 'KeyH', 'KeyF', 'KeyF', 'Space', 'KeyC', 'Digit2'])
-      k.press(code, a)
+    for (const code of ['KeyQ', 'KeyE', 'KeyT', 'KeyH', 'KeyF', 'KeyF', 'Space', 'KeyC', 'Digit2']) k.press(code, a)
     k.update(0)
     expect(k.c).toMatchObject({
       headlight: 'high',
@@ -116,4 +116,40 @@ it.each(['1m', '1a', '2a'] as const)('조작 익히기 %s: 순서와 정지 시�
   c.blinker = 'right'
   tick()
   expect(lesson.stage).toBe(6)
+})
+
+describe('시험 차량 운전석', () => {
+  it('화물차는 눈이 높고 앞쪽에 앉으며 더 큰 핸들과 높은 변속기를 사용한다', () => {
+    const truck = cockpitLayout(false)
+    const sedan = cockpitLayout(true)
+    expect(truck.eye).toBeGreaterThan(sedan.eye)
+    expect(truck.setback).toBeLessThan(sedan.setback)
+    expect(truck.wheelRadius).toBeGreaterThan(sedan.wheelRadius)
+    expect(truck.lever[1]).toBeGreaterThan(sedan.lever[1])
+    expect(truck.lever[2]).toBeLessThan(sedan.lever[2])
+  })
+
+  it('수동 레버의 좌우와 앞뒤가 기어 패턴에 맞는다', () => {
+    const gears = [1, 3, 5, 'N', 2, 4, 'R'] as const
+    expect(
+      gears.map((gear) => {
+        const { across, forward } = shiftSlot(true, { gear, selector: 'P' })
+        return [across, forward]
+      }),
+    ).toEqual([
+      [-1, 1],
+      [0, 1],
+      [1, 1],
+      [0, 0],
+      [-1, -1],
+      [0, -1],
+      [1, -1],
+    ])
+  })
+
+  it('자동 레버는 P부터 D까지 일직선으로 뒤로 이동한다', () => {
+    const positions = (['P', 'R', 'N', 'D'] as const).map((selector) => shiftSlot(false, { selector, gear: 'N' }))
+    expect(positions.map((p) => p.across)).toEqual([0, 0, 0, 0])
+    expect(positions.map((p) => p.forward)).toEqual([1, 1 / 3, -1 / 3, -1])
+  })
 })

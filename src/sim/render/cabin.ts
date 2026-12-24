@@ -8,8 +8,8 @@ export function cabin(sedan: boolean, examiner: boolean) {
   const root = new T.Group()
   const mat = (color: number, roughness = 0.85) =>
     new T.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.35 })
-  const dark = mat(0x2a2d32),
-    trim = mat(0x52565c),
+  const dark = mat(sedan ? 0x202938 : 0x484440),
+    trim = mat(sedan ? 0x414957 : 0x655f55),
     silver = mat(0x9aa2ab, 0.45),
     light = new T.MeshStandardMaterial({ color: 0x747774, roughness: 0.94, envMapIntensity: 0.4 }),
     seat = mat(0x363a40),
@@ -34,16 +34,32 @@ export function cabin(sedan: boolean, examiner: boolean) {
   }
   const L = -0.6,
     R = 1.34
-  // 유리 가장자리 고무 몰딩과 지붕 안감
+  // 변속기 쪽으로 내려다볼 때 보이는 발판과 격벽
+  add(new T.BoxGeometry(2.05,.16,2.08),seat,.38,-1.06,-.1)
+  add(new T.BoxGeometry(1.95,.55,.22),dark,.38,-.77,-.685)
+  for (const x of [L,R]) add(new T.BoxGeometry(.095,.3,1.35),dark,x,-.91,-.1)
+  add(new T.BoxGeometry(.62,.028,.65),seat,.91,-.964,-.23)
+  for(let i=0;i<13;i++) add(new T.BoxGeometry(.53,.009,.013),dark,.91,-.95,-.49+i*.04)
+  add(new T.BoxGeometry(.59,.19,.016),trim,.91,-.55,-.558)
+  add(new T.BoxGeometry(.15,.033,.018),seat,.91,-.49,-.542)
+  add(new T.BoxGeometry(.12,.009,.02),silver,.91,-.482,-.535)
+  const topZ = sedan ? -.39 : -.695
+  const bottomZ = sedan ? -1.09 : -.855
+  const roofHeight = sedan ? .307 : .357
   for (const [x, sign] of [[L, -1], [R, 1]]) {
-    beam([x - sign * .032, -.5, -.94], [x - sign * .11, .45, -.51], .024, .05, dark)
-    beam([x + sign * .027, -.5, -.9], [x - sign * .05, .45, -.47], .021, .055, trim)
+    const upper = x - sign * (sedan ? .134 : .062)
+    beam([x, -.5, bottomZ], [upper,.45,topZ], sedan ? .065 : .052,.075,light)
+    for(const edge of [-1,1])
+      beam([x + edge*.034,-.5,bottomZ], [upper+edge*.034,.45,topZ],.018,.079,dark)
+    if (!sedan) {
+      const gripX=x-sign*.071
+      beam([gripX,-.075,-.726],[gripX-sign*.01,.165,-.687],.023,.029,trim)
+      for (const [y,z] of [[-.075,-.726],[.165,-.687]])
+        beam([gripX,y,z],[x-sign*.026,y,z-.045],.035,.038,trim)
+    }
   }
-  add(new T.BoxGeometry(2.04, .14, .12), dark, .39, .315, -.67, .16)
-  add(new T.BoxGeometry(2.04, .14, .16), trim, .39, .32, -.645, .16)
-  // 앞 기둥, 지붕 테두리, 옆문
-  beam([L, -0.5, -0.92], [L + 0.092, 0.45, -0.49], 0.055, 0.075, light)
-  beam([R, -0.5, -0.92], [R - 0.092, 0.45, -0.49], 0.055, 0.075, light)
+  add(new T.BoxGeometry(2.04, .14, .12), dark, .39, roofHeight, -.67, .16)
+  add(new T.BoxGeometry(2.04, .14, .16), trim, .39, roofHeight+.005, -.645, .16)
   add(new T.BoxGeometry(2, 0.07, 0.16), light, 0.42, 0.47, -0.46)
   add(new T.BoxGeometry(2, 0.05, 1.9), light, 0.42, 0.52, 0.5)
   for (const [x, side] of [[L, -1], [R, 1]] as const) {
@@ -79,17 +95,14 @@ export function cabin(sedan: boolean, examiner: boolean) {
   // 앞유리 아래의 긴 데크, 제상 송풍구, 알루미늄 장식
   add(new T.BoxGeometry(1.98, .13, .6), dark, .37, -.376, -.83, .055)
   add(new T.BoxGeometry(1.95, .012, .024), silver, .37, -.322, -.568)
-  for (const x of [-.39, .44, .98]) {
+  for (const x of sedan ? [-.38,.98] : [-.39, .44, .98]) {
     add(new T.BoxGeometry(.29, .016, .102), trim, x, -.298, -.968, .055)
     for (let j = 0; j < 6; j++)
       add(new T.BoxGeometry(.267, .009, .01), dark, x, -.29 - j*.0008, -1.006 + j*.015, .055)
   }
-  // 센터 콘솔과 기어 레버·주차브레이크
-  add(new T.BoxGeometry(0.26, 0.28, 0.86), dark, 0.44, -0.84, 0.04)
-  add(new T.BoxGeometry(0.14, 0.04, 0.16), trim, 0.44, -0.69, -0.16)
-  add(new T.CylinderGeometry(0.012, 0.016, 0.18, 10), silver, 0.44, -0.6, -0.16, -0.14)
-  add(new T.SphereGeometry(0.034, 14, 12), dark, 0.44, -0.51, -0.175)
-  add(new T.BoxGeometry(0.032, 0.036, 0.22), dark, 0.36, -0.67, 0.08, 0.26)
+  // 변속 레버는 운전대와 같은 근거리 장면에서 그린다.
+  add(new T.BoxGeometry(sedan ? .26 : .19, .28, .86), dark, .44, sedan ? -.71 : -.87, .04)
+  add(new T.BoxGeometry(.032, .036, .22), dark, .36, sedan ? -.56 : -.7, .08, .26)
   if (sedan) {
     // 운전석 쪽 보닛 능선과 아래로 휘는 앞 모서리
     const panel = new T.PlaneGeometry(1.74, 1.15, 64, 16).rotateX(-Math.PI / 2)

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { quality } from './quality'
 import { course } from './course'
 import { instrumentPose } from './instruments'
+import { cockpitLayout } from './cockpitLayout'
 import { steering } from './steering'
 import { cabin } from './cabin'
 import { fogColor, panorama, randomSource } from './landscape'
@@ -21,7 +22,7 @@ const LIGHT = {
 export function scene(
   canvas: HTMLCanvasElement,
   track: Track | undefined,
-  options0: { weather: Weather; sedan: boolean; examiner: boolean },
+  options0: { weather: Weather; sedan: boolean; manual: boolean; examiner: boolean },
 ) {
   const context = canvas.getContext('webgl2', { antialias: true })
   if (!context) return null
@@ -85,7 +86,10 @@ export function scene(
   const rear = mirrors(renderer, world, canvas, mobile, layout.kit, sedan)
   const inside = cabin(sedan, options0.examiner)
   world.add(inside.root)
-  const controls = steering(weather, env.texture)
+  const controls = steering(weather, env.texture, sedan, options0.manual)
+  const posture = cockpitLayout(sedan)
+  const host = canvas.parentElement!
+  let glance = 0
   const driver = canvas.parentElement!.querySelector<HTMLElement>('.driver')
   const glass = canvas.parentElement!.querySelector<HTMLElement>('.glass')
   let lastPose = ''
@@ -164,11 +168,17 @@ export function scene(
       const seat = options.seat / 100
       const sway = calm * roll * .002
       const heave = calm * (dive * .00065 + rough * .38 + idle)
-      const high = ground(a.x + a.base * cos, a.y + a.base * sin)
+      const forward = a.base - posture.setback
+      const high = ground(a.x + forward * cos, a.y + forward * sin)
+      const inspecting = host.dataset.inspect === 'true' && speed < .1 && !run?.top && !run?.walk
+      glance += (Number(inspecting) - glance) * (options.reduce ? 1 : 1 - Math.exp(-dt * 15))
+      if (Math.abs(glance - Number(inspecting)) < .001) glance = Number(inspecting)
+      const yaw = T.MathUtils.degToRad(c.gaze.yaw) * (1 - glance) + posture.glance[0] * glance
+      const pitch = T.MathUtils.degToRad(c.gaze.pitch) * (1 - glance) + posture.glance[1] * glance
       camera.position.set(
-        a.y + a.base * sin - 0.42 * cos,
-        high + (sedan ? 1.42 : 1.75) + calm * (rough + idle + dive * 0.004),
-        -a.x - a.base * cos - 0.42 * sin,
+        a.y + forward * sin - 0.42 * cos,
+        high + posture.eye + calm * (rough + idle + dive * 0.004),
+        -a.x - forward * cos - 0.42 * sin,
       )
       const fov = options.reduce ? Math.max(45, options.fov - 6) : options.fov
       if (camera.fov !== fov) {
@@ -183,16 +193,14 @@ export function scene(
       camera.position.z += sway * sin
       camera.position.y += seat + heave
       camera.rotation.set(
-        a.pitch - 0.075 + (c.gaze.pitch * Math.PI) / 180 + lean,
-        -a.yaw - (c.gaze.yaw * Math.PI) / 180,
+        a.pitch - posture.down + pitch + lean,
+        -a.yaw - yaw,
         tilt,
         'YXZ',
       )
       const top = !!run?.top,
         walk = run?.walk ?? null
       // 시선이 이동할 때 운전대와 계기판도 실내와 같은 초점 거리로 투영한다.
-      const yaw = T.MathUtils.degToRad(c.gaze.yaw)
-      const pitch = T.MathUtils.degToRad(c.gaze.pitch)
       const focal = 50 / Math.tan(T.MathUtils.degToRad(fov / 2))
       rear.look(top || walk ? 0 : yaw, top || walk ? 0 : pitch, focal / 50)
       if (driver && glass) {
@@ -288,7 +296,7 @@ export function scene(
       renderer.render(world, camera)
       if (!walk && !top) {
         const angle = c.steer * Math.PI * (options.fast ? 1 : 3)
-        controls.draw(renderer, camera.aspect, yaw, pitch, angle, a.yaw, enclosed, seat, sway, heave)
+        controls.draw(renderer, camera.aspect, yaw, pitch, angle, a.yaw, enclosed, seat, sway, heave, c, speed, options.reduce ? 1 : 1 - Math.exp(-dt * 24))
       }
       if (!walk) rear.composite()
       canvas.dataset.drawCalls = String(renderer.info.render.calls)

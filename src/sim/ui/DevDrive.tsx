@@ -24,6 +24,7 @@ import './drive.css'
 export default function DevDrive({ session, replay }: { session?: Session; replay?: Replay }) {
   const { settings, criteria } = useData()
   const [license, setLicense] = useState(() => session?.cfg.license ?? lastExamCar(settings.licenseType))
+  const [inspect, setInspect] = useState(false)
   const [focus, setFocus] = useState(false)
   const [top, overhead] = useState(false)
   const [playing, play] = useState(true)
@@ -117,6 +118,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
     }
     const view = scene(canvas, run ? session?.track : undefined, {
       weather: session?.cfg.weather ?? 'clear',
+      manual,
       sedan: examCar(license).sedan,
       examiner: !!session?.track.city,
     })
@@ -413,7 +415,9 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       steer.textContent = '조향 ' + Math.round(angle) + '°'
       if (toggles.current.top) wheel.style.transform = grip.style.transform = 'rotate(' + angle + 'deg)'
       ;[Math.abs(a.v * 3.6) / 140, a.rpm / 6000].forEach((part, i) => {
-        needles[i].style.transform = 'rotate(' + (-120 + 240 * Math.min(1, part)) + 'deg)'
+        if (needles[i].tagName.toLowerCase() === 'path') {
+          needles[i].style.strokeDashoffset = String(100 * (1 - Math.min(1, part)))
+        } else needles[i].style.transform = 'rotate(' + (-120 + 240 * Math.min(1, part)) + 'deg)'
       })
       const on: Record<string, unknown> = {
         belt: !c.seatbelt,
@@ -547,6 +551,8 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
       }
       style={{ '--lift': Math.max(0, prefs.seat) * 1.55 + 'cqh' } as React.CSSProperties}
       data-focus={focus && !top && !lesson && !replay}
+      data-cabin={examCar(license).sedan ? 'sedan' : 'truck'}
+      data-inspect={inspect && !top && !paused && !focus && !replay && !walking}
       data-top={top}
       data-weather={session?.cfg.weather}
       data-exam={session?.cfg.mode === 'exam' && !replay}
@@ -673,7 +679,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
           <button onClick={replay.close}>결과</button>
         </div>
       )}
-      <Cockpit key={license} manual={manual} action={(code) => action.current(code)} />
+      <Cockpit key={license} manual={manual} sedan={examCar(license).sedan} inspect={setInspect} action={(code) => action.current(code)} />
       {paused && (
         <Options
           exit={session ? (replay ? replay.close : () => go('/sim?test=' + session.cfg.test)) : undefined}
