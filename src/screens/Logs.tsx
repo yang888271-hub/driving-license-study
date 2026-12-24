@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Pencil, Play, Trash2 } from 'lucide-react'
+import { BookOpen, Pencil, Play, Trash2 } from 'lucide-react'
 import type { PracticeLog, TestItem, TestKind } from '../lib/types'
 import { db } from '../lib/db'
+import { relatedTheoryQuestions } from '../lib/linkTheory'
 import { rankMistakes, scoreMarks } from '../lib/marks'
 import { shortDate, ymd } from '../lib/date'
 import { Bar, Empty, Page, ScoreSign, Stepper } from '../ui/kit'
 import { useData } from '../ui/data'
 import { go } from '../ui/router'
+import { startDrill } from './Drill'
 
 const LABEL = { skill: '기능시험', road: '도로주행' }
 
@@ -98,7 +100,7 @@ export function LogForm({ test, id }: { test: TestKind; id?: number }) {
 }
 
 export function LogList({ test }: { test: TestKind }) {
-  const { criteria, itemById } = useData()
+  const { criteria, itemById, bank } = useData()
   const { items, meta } = criteria[test]
   const [filter, setFilter] = useState<'all' | 'manual' | 'sim'>('all')
   const all = useLiveQuery(async () => (await db.logs.where('test').equals(test).toArray()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), [test])
@@ -107,6 +109,7 @@ export function LogList({ test }: { test: TestKind }) {
   const manualN = all.filter(l => (l.source ?? 'manual') === 'manual').length
   const simN = all.filter(l => l.source === 'sim').length
   const rank = rankMistakes(logs, items).slice(0, 8)
+  const linkedTheory = rank.length ? relatedTheoryQuestions(rank.slice(0, 4).map(r => r.item.id), itemById, bank, 10) : []
   const passed = (l: PracticeLog) => !l.disqualified && l.score >= meta.passScore
   const dqRounds = logs.filter(l => l.disqualified).length
   const diff = logs.length > 1 ? logs[0].score - logs[1].score : null
@@ -136,6 +139,14 @@ export function LogList({ test }: { test: TestKind }) {
                   </div>
                   <Bar value={(r.rounds / logs.length) * 100} tone="red" />
                 </li>))}</ol>
+              {linkedTheory.length > 0 && (
+                <button
+                  className="btn w-full mt-4 text-sm"
+                  onClick={() => startDrill('practice', `${LABEL[test]} 자주 나온 실수 학과 복습`, linkedTheory.map(q => q.id))}
+                >
+                  <BookOpen size={16} className="text-blue" />관련 학과 문항 {linkedTheory.length}개 바로 풀기
+                </button>
+              )}
             </section>
           )}
           <ul className="space-y-2.5">{logs.map(l => (

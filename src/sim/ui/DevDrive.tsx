@@ -14,6 +14,7 @@ import { tiltSensor } from '../input/tilt'
 import { pointers } from '../input/pointer'
 import { tutorial, instruction } from '../core/tutorial'
 import { selectors, type Mirror } from '../core/vehicle'
+import { tunnelDepth } from '../core/track'
 import { useData } from '../../ui/data'
 import { hill, step, stopping, vehicle } from '../core/vehicle'
 import { fixedLoop } from '../core/loop'
@@ -364,6 +365,7 @@ export default function DevDrive({ session, replay }: { session?: Session; repla
           rain: session?.cfg.weather === 'rain',
           wind: around?.wind ?? 0,
           wiper: swings,
+          tunnel: session?.track.city?.tunnel ? tunnelDepth(session.track, run?.state.s ?? 0) : 0,
           siren: Math.min(
             ...(flags?.actors ?? []).map((o) => (o.kind === 'ambulance' ? Math.abs(o.s - run!.state.s) : Infinity)),
           ),

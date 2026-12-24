@@ -3,6 +3,7 @@ import { examCar, lastExamCar, rememberExamCar } from '../core/examCar'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
+  BookOpen,
   CloudFog,
   CloudRain,
   Compass,
@@ -18,6 +19,8 @@ import {
 } from 'lucide-react'
 import { db } from '../../lib/db'
 import { LICENSE } from '../../lib/exam'
+import { relatedTheoryQuestions } from '../../lib/linkTheory'
+import { startDrill } from '../../screens/Drill'
 import type { License, TestKind } from '../../lib/types'
 import { useRoute, go } from '../../ui/router'
 import { Page, ScoreSign } from '../../ui/kit'
@@ -389,7 +392,7 @@ function MapView({
 }
 
 function Result({ id, skills, roads }: { id: number; skills: Track[]; roads: Track[] }) {
-  const { criteria, itemById } = useData()
+  const { criteria, itemById, bank } = useData()
   const log = useLiveQuery(async () => (await db.logs.get(id)) ?? null, [id])
   const run = useLiveQuery(
     async () => (log?.simId ? await db.simRuns.get(log.simId) : undefined),
@@ -416,6 +419,7 @@ function Result({ id, skills, roads }: { id: number; skills: Track[]; roads: Tra
       />
     )
   const report = !old && run?.frames.length ? analyzeRun(track, run.frames, events) : null
+  const linkedTheory = events.length ? relatedTheoryQuestions(events.map((e) => e.itemId), itemById, bank, 10) : []
   const again = (section: number) => start({ ...cfg, mode: 'practice', section })
   const scoreTone = (n: number) => (n >= 85 ? 'text-green' : n < 65 ? 'text-red' : 'text-blue')
   return (
@@ -563,6 +567,24 @@ function Result({ id, skills, roads }: { id: number; skills: Track[]; roads: Tra
         </div>
       )}
 
+      {linkedTheory.length > 0 && (
+        <section className="card flex flex-wrap items-center gap-3 justify-between">
+          <div className="min-w-0 flex-1">
+            <h2 className="h2 flex items-center gap-1.5">
+              <BookOpen size={17} className="text-blue" />이번 실수 관련 학과 문항
+            </h2>
+            <p className="text-xs sm:text-sm text-sub mt-0.5">
+              감점된 항목과 관련된 법규·안전운전 문항 {linkedTheory.length}개를 바로 복습할 수 있어요.
+            </p>
+          </div>
+          <button
+            className="btn btn-main shrink-0 text-sm"
+            onClick={() => startDrill('practice', '실수 연계 학과 복습', linkedTheory.map((q) => q.id))}
+          >
+            {linkedTheory.length}문항 풀기
+          </button>
+        </section>
+      )}
       <div className="grid grid-cols-2 gap-2.5">
         <button className="btn btn-main" onClick={() => start(cfg)}>
           <RotateCcw size={16} />다시 한 번

@@ -1,5 +1,5 @@
-import { LICENSE } from '../../lib/exam'
 import type { ControlState, Vehicle } from '../core/vehicle'
+import { examCar } from '../core/examCar'
 
 export function say(text: string) {
   if (!('speechSynthesis' in window)) return
@@ -8,11 +8,34 @@ export function say(text: string) {
   window.speechSynthesis.cancel()
   window.speechSynthesis.speak(voice)
 }
+
+/** 차종(화물 디젤 vs 승용 가솔린)과 터널 깊이에 따른 합성 음향 목표값을 계산한다. */
+export function acousticProfile(
+  rpm: number,
+  speed: number,
+  throttle: number,
+  sedan: boolean,
+  tunnel: number,
+) {
+  const t = Math.max(0, Math.min(1, tunnel))
+  const v = Math.abs(speed)
+  const lowFreq = Math.max(20, rpm / (sedan ? 27 : 34))
+  const highFreq = Math.max(20, rpm / (sedan ? 13.5 : 17))
+  const lowGain = rpm ? (sedan ? 0.036 + throttle * 0.044 : 0.056 + throttle * 0.054) : 0
+  const highGain = rpm ? (sedan ? 0.015 + throttle * 0.022 : 0.024 + throttle * 0.028) : 0
+  const lowCutoff = (sedan ? 190 : 135) + rpm * (sedan ? 0.14 : 0.11) + throttle * (sedan ? 420 : 340)
+  const highCutoff = (sedan ? 620 : 480) + rpm * (sedan ? 0.34 : 0.27)
+  const roadGain = Math.min(0.46, v * 0.017 * (1 + t * 0.58))
+  const roadCutoff = 190 + v * 16 + t * 110
+  const echoGain = t * 0.42
+  return { lowFreq, highFreq, lowGain, highGain, lowCutoff, highCutoff, roadGain, roadCutoff, echoGain }
+}
+
 /** 녹음 파일 없이 모든 소리를 그때그때 만들어 낸다. */
 export function sound() {
-  let ctx: AudioContext | undefined, out: GainNode, noise: AudioBuffer
+  let ctx: AudioContext | undefined, out: GainNode, echoWet: GainNode, noise: AudioBuffer
   type Loop = { gain: GainNode; filter: BiquadFilterNode; osc?: OscillatorNode }
-  let loops: Record<'low' | 'high' | 'road' | 'wind' | 'rain' | 'tire' | 'siren', Loop> | undefined
+  let loops: Record<'low' | 'high' | 'road' | 'wind' | 'rain' | 'tire' | 'siren' | 'brake', Loop> | undefined
   let was: { belt: boolean; door: boolean; park: boolean; rpm: number; gear: string; tick: number; wipe: number } | undefined
 
   let abs = 0
@@ -33,6 +56,25 @@ export function sound() {
       const trim = ctx.createGain()
       trim.gain.value = 0.7
       out.connect(limit).connect(trim).connect(ctx.destination)
+
+      // 터널 안에서 엔진·노면·경적·사이렌이 벽에 반사되는 잔향 버스
+      const delay = ctx.createDelay(0.2)
+      delay.delayTime.value = 0.068
+      const feedback = ctx.createGain()
+      feedback.gain.value = 0.34
+      const toneFilter = ctx.createBiquadFilter()
+      toneFilter.type = 'bandpass'
+      toneFilter.frequency.value = 640
+      toneFilter.Q.value = 0.7
+      echoWet = ctx.createGain()
+      echoWet.gain.value = 0
+      out.connect(delay)
+      delay.connect(toneFilter)
+      toneFilter.connect(feedback)
+      feedback.connect(delay)
+      toneFilter.connect(echoWet)
+      echoWet.connect(limit)
+
       noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
       const data = noise.getChannelData(0)
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
@@ -66,6 +108,7 @@ export function sound() {
         rain: loop(null, 'highpass', 2600),
         tire: loop(null, 'bandpass', 1500, 7),
         siren: loop('triangle', 'lowpass', 2400),
+        brake: loop(null, 'bandpass', 1100, 3.2),
       }
     }
     // iPhone에서 전화가 오면 'interrupted'가 되므로 멈춘 상태는 모두 다시 켠다.
@@ -140,9 +183,9 @@ export function sound() {
       hiss(1300, 0.05, 0.35)
       hiss(300, 0.12, 0.5, 0.05)
     },
-    gear() {
-      hiss(700, 0.06, 0.4)
-      hiss(1500, 0.03, 0.25, 0.06)
+    gear(sedan = false) {
+      hiss(sedan ? 980 : 620, 0.055, sedan ? 0.32 : 0.46)
+      hiss(sedan ? 1850 : 1380, 0.03, 0.24, 0.055)
     },
     grind() {
       for (let i = 0; i < 9; i++) hiss(1900, 0.035, 0.45, i * 0.028, 5)
@@ -170,31 +213,43 @@ export function sound() {
       if (ctx) effects[name]()
     },
     /** 운전 상태를 매 화면 넘겨 받아 이어지는 소리를 맞추고, 달라진 조작의 소리를 낸다. */
-    frame(a: Vehicle, c: ControlState, clock: number, around: { rain: boolean; siren: number; wiper: number; wind: number }) {
+    frame(
+      a: Vehicle,
+      c: ControlState,
+      clock: number,
+      around: { rain: boolean; siren: number; wiper: number; wind: number; tunnel?: number },
+    ) {
+      const sedan = examCar(a.license).sedan
       const now = {
         belt: c.seatbelt,
         door: c.doorClosed,
         park: c.parkingBrake,
         rpm: a.rpm,
-        gear: String(LICENSE[a.license].manual ? c.gear : c.selector),
+        gear: String(a.license === '1m' || a.license === '2m' ? c.gear : c.selector),
         tick: c.hazard || c.blinker !== 'off' ? Math.floor(clock / 0.38) : -1,
         wipe: Math.floor(around.wiper * 2),
       }
       if (ctx && loops) {
-        const v = Math.abs(a.v),
-          load = c.throttle
-        set('low', a.rpm ? 0.05 + load * 0.05 : 0, 150 + a.rpm * 0.12 + load * 380)
-        // 휴대폰 스피커는 낮은 음을 못 내므로 중간 음을 섞는다.
-        set('high', a.rpm ? 0.02 + load * 0.024 : 0, 520 + a.rpm * 0.3)
-        loops.low.osc!.frequency.setTargetAtTime(Math.max(20, a.rpm / 30), ctx.currentTime, 0.04)
-        loops.high.osc!.frequency.setTargetAtTime(Math.max(20, a.rpm / 15), ctx.currentTime, 0.04)
-        set('road', Math.min(0.32, v * 0.017), 190 + v * 16)
+        const v = Math.abs(a.v)
+        const p = acousticProfile(a.rpm, a.v, c.throttle, sedan, around.tunnel ?? 0)
+        // 승용차는 부드러운 삼각·톱니 조화, 화물차는 묵직한 디젤 톱니·사각 조화로 구분한다.
+        const highType: OscillatorType = sedan ? 'triangle' : 'square'
+        if (loops.high.osc!.type !== highType) loops.high.osc!.type = highType
+        set('low', p.lowGain, p.lowCutoff)
+        set('high', p.highGain, p.highCutoff)
+        loops.low.osc!.frequency.setTargetAtTime(p.lowFreq, ctx.currentTime, 0.04)
+        loops.high.osc!.frequency.setTargetAtTime(p.highFreq, ctx.currentTime, 0.04)
+        set('road', p.roadGain, p.roadCutoff)
+        echoWet.gain.setTargetAtTime(p.echoGain, ctx.currentTime, 0.14)
         set('wind', Math.min(0.05, v * v * 0.00016) + Math.abs(around.wind) * 0.011, 700 + Math.abs(around.wind) * 45)
+        // 저속에서 브레이크를 밟을 때의 부드러운 패드 마찰음
+        const padRub = c.brake > 0.15 && v > 0.4 && v < 6 && !a.slip ? Math.min(0.026, c.brake * 0.025) : 0
+        set('brake', padRub, 900 + v * 95)
         // 바퀴가 잠기지 않게 풀었다 잡는 ABS
         const pulse = a.slip && c.brake > 0.1 ? Math.floor(clock * 14) : 0
         if (pulse && pulse !== abs) hiss(130, 0.05, 0.9)
         abs = pulse
-        set('rain', around.rain ? 0.018 + v * 0.0011 : 0)
+        set('rain', around.rain && (around.tunnel ?? 0) < 0.6 ? 0.018 + v * 0.0011 : 0)
         set('tire', a.slip ? 0.22 : 0)
         const near = around.siren
         loops.siren.osc!.frequency.setTargetAtTime(700 + 620 * Math.abs(((clock * 0.55) % 1) * 2 - 1), ctx.currentTime, 0.02)
@@ -205,8 +260,8 @@ export function sound() {
           if (was.park !== now.park) effects[now.park ? 'park' : 'release']()
           if (!was.rpm && now.rpm) effects.start()
           if (was.rpm && !now.rpm) effects.stall()
-          if (was.gear !== now.gear) effects.gear()
-          if (now.tick >= 0 && was.tick !== now.tick) hiss(now.tick % 2 ? 2300 : 1700, 0.03, 0.65, 0, 4)
+          if (was.gear !== now.gear) effects.gear(sedan)
+          if (now.tick >= 0 && was.tick !== now.tick) hiss(now.tick % 2 ? 1950 : 1480, 0.028, 0.6, 0, 5)
           if (was.wipe !== now.wipe) hiss(520, 0.4, 0.12)
         }
       }
@@ -214,6 +269,7 @@ export function sound() {
     },
     quiet() {
       if (loops) for (const name of Object.keys(loops) as (keyof typeof loops)[]) set(name, 0)
+      if (echoWet && ctx) echoWet.gain.setTargetAtTime(0, ctx.currentTime, 0.06)
     },
     dispose() {
       void ctx?.close()

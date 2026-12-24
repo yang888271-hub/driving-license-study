@@ -159,6 +159,7 @@ export type Track = ReturnType<typeof skillTrack> & {
   bumps?: number[]
   vans?: number[]
   ice?: number[][]
+  workZone?: [number, number]
   // 유턴 앞뒤처럼 진행 방향 쪽 절반만 있는 길
   narrow?: (s: number) => boolean
 }
@@ -222,17 +223,41 @@ export function roadTrack(data: Layout, map: typeof import('../../../public/data
     else if (ice.length < 5 && vans.every((v) => Math.abs(v - s) > 90) && s - (ice.at(-1)?.[0] ?? -999) > 500)
       ice.push([s, s + 38])
   }
+  const narrow = (s: number) => s >= half[0] && s <= half[1]
+  // 왼쪽 차로로 달리는 평탄한 직선 구간에 우측 갓길·차로 가장자리 공사 구간(45m)을 1곳 배치한다.
+  const workCandidates = shape.parts
+    .filter((q) => !q.k)
+    .flatMap((q) =>
+      Array.from({ length: Math.max(0, Math.floor((q.end - q.start - 90) / 15)) }, (_, i) => q.start + 35 + i * 15),
+    )
+    .filter(
+      (s) =>
+        s > 75 &&
+        s + 45 < shape.length - 80 &&
+        !narrow(s) &&
+        !narrow(s + 45) &&
+        (city.lanes.findLast(([from]) => from <= s + 45)?.[2] ?? 0) === 0 &&
+        city.lanes.every(([from, by]) => s + 55 < from || s - 15 > by) &&
+        [...city.signals, city.crossing].every((u) => s + 65 < u || s - 25 > u) &&
+        city.events.every((u) => s + 85 < u || s - 55 > u) &&
+        (!city.tunnel || s + 60 < city.tunnel[0] || s - 20 > city.tunnel[1]) &&
+        vans.every((v) => Math.abs(v - (s + 22)) > 55) &&
+        ice.every(([a, b]) => s + 55 < a || s - 15 > b),
+    )
+  const workZone: [number, number] | undefined =
+    workCandidates.length > 0 ? [workCandidates[0], workCandidates[0] + 45] : undefined
   return {
     ...skillTrack(data),
     ...shape,
     vans,
     ice,
+    workZone,
     city,
     route,
     // 어린이보호구역 과속방지턱
     bumps,
     height: () => 0,
-    narrow: (s) => s >= half[0] && s <= half[1],
+    narrow,
     sections: city.practice.map(([label, start, end]) => ({
       label: String(label),
       start: +start,

@@ -583,6 +583,32 @@ export function course(world: T.Scene, track: Track, weather: Weather, mobile: b
     // 길가에 걸쳐 세운 차
     for (const [i, s] of (track.vans ?? []).entries())
       extras.push({ look: 'truck', at: at(s, 6.55), color: [0x3f6c9c, 0xe9ebec, 0x46574b, 0xd8dadb, 0x8a2f2c][i % 5], ground: 0.1 })
+    // 우측 갓길·차로 가장자리 도로 공사 구간 (라바콘, 안전 펜스, 점멸 유도등, 작업자)
+    if (track.workZone) {
+      const [w0, w1] = track.workZone
+      label(w0 - 26, 6.2, '도로 공사')
+      for (let s = w0; s <= w1; s += 3.5) {
+        const taper = s < w0 + 10 ? (s - w0) / 10 : s > w1 - 8 ? (w1 - s) / 8 : 1
+        const p = at(s, 5.25 - 0.55 * taper)
+        put(cone, skin.materials.plain, p, 0.34, [0.35, 0.68, 0.35], 0xf0591f, true)
+        put(cone, skin.materials.plain, p, 0.41, [0.27, 0.16, 0.27], 0xf4f4f2)
+        put(cube, skin.materials.plain, p, 0.02, [0.42, 0.04, 0.42], 0xd94a16)
+      }
+      // 공사 시작 지점의 화살표 유도등 보드와 임시 안전 방호벽
+      const board = at(w0 + 2, 5.6)
+      pole(offset(board, 0, -0.45), 0.045, 2.1, 0x4a5157)
+      pole(offset(board, 0, 0.45), 0.045, 2.1, 0x4a5157)
+      put(cube, skin.materials.plain, board, 1.9, [1.5, 0.95, 0.14], 0x161a1e, true)
+      for (const [ox, oy] of [[-0.45, 1.9], [-0.15, 2.08], [-0.15, 1.72], [0.15, 1.9], [0.42, 1.9]])
+        put(cube, lampOn, offset(board, -0.09, ox), oy, [0.16, 0.14, 0.04], 0xffae1f)
+      for (let s = w0 + 10; s < w1 - 8; s += 4.5) {
+        put(cube, skin.materials.plain, at(s, 5.85), 0.55, [0.12, 0.9, 3.6], Math.floor(s) % 2 ? yellow : 0x262a2e, true)
+      }
+      crowd.push(
+        { at: { ...at(w0 + 18, 6.6), yaw: at(w0 + 18).yaw - Math.PI / 2 }, tone: 4 },
+        { at: { ...at(w0 + 29, 6.7), yaw: at(w0 + 29).yaw - Math.PI / 2 }, tone: 4 },
+      )
+    }
     // 버스 정류장
     for (const s of city.shelters) {
       const p = at(s, 8.6)

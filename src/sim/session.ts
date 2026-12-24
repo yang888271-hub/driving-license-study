@@ -116,11 +116,16 @@ export function driver({ track, cfg }: Session, items: TestItem[], replay?: Repl
             ? track.city.schoolLimit
             : track.city.limit) * PACE[weather]
         : Infinity
-    const tunnel = track.city?.tunnel
+    const tunnel = track.city?.tunnel,
+      work = track.workZone
     const tips: [unknown, string][] = [
       [
         tunnel && state.s > tunnel[0] - 45 && state.s < tunnel[1] && c.headlight === 'off',
         '터널 구간이에요 · 전조등(하향)을 켜세요 · F',
+      ],
+      [
+        work && state.s > work[0] - 55 && state.s < work[1],
+        '우측 도로 공사 구간이에요 · 왼쪽 차로로 서행 통과하세요',
       ],
       [weather === 'night' && c.headlight === 'off', '전조등을 켜세요 · F'],
       [weather === 'sunset' && c.headlight === 'off', '해 질 녘이에요 · 시인성을 위해 전조등을 켜 두세요 · F'],

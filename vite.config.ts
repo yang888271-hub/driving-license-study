@@ -13,6 +13,21 @@ const IMG_CACHE = `q-img-${hash.digest('hex').slice(0, 10)}`
 export default defineConfig({
   define: { __IMG_CACHE__: JSON.stringify(IMG_CACHE) },
   base: './', // GitHub Pages 하위 경로에서도 그대로 동작
+  build: {
+    chunkSizeWarningLimit: 650,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 30 },
+            { name: 'vendor-three', test: /node_modules\/three\//, priority: 25 },
+            { name: 'vendor-charts', test: /node_modules\/(recharts|d3-|victory-vendor)\//, priority: 20 },
+            { name: 'vendor-data', test: /node_modules\/(dexie|lucide-react)\//, priority: 15 },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
